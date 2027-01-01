@@ -135,6 +135,39 @@ body {
   font-size: 2.1rem;
 }
 
+@keyframes popCorrect {
+  0% { transform: scale(0.96); }
+  45% { transform: scale(1.03); }
+  100% { transform: scale(1); }
+}
+
+@keyframes shakeWrong {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-7px); }
+  40% { transform: translateX(7px); }
+  60% { transform: translateX(-5px); }
+  80% { transform: translateX(4px); }
+}
+
+@keyframes pulseMakhraj {
+  0%, 100% { opacity: 0.95; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(1.18); }
+}
+
+.animate-pop-correct {
+  animation: popCorrect 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-shake-wrong {
+  animation: shakeWrong 0.38s ease-in-out;
+}
+
+.animate-makhraj-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pulseMakhraj 1.5s ease-in-out infinite;
+}
+
 @media print {
   header,
   nav,

@@ -5,12 +5,14 @@ import { BelajarPage } from './pages/BelajarPage';
 import { BerandaPage } from './pages/BerandaPage';
 import { DoaPage } from './pages/DoaPage';
 import { GamePage } from './pages/GamePage';
-import { MutabaahPage } from './pages/MutabaahPage';
+import { KhatamPage } from './pages/KhatamPage';
+import { MushafPage } from './pages/MushafPage';
 import type { GameLaunchPreset, NavTab } from './types/app';
 
 const AppShell: React.FC = () => {
   const [activeTab, setActiveTab] = useState<NavTab>('beranda');
   const [gamePreset, setGamePreset] = useState<GameLaunchPreset | null>(null);
+  const [mushafTargetPage, setMushafTargetPage] = useState<number | null>(null);
 
   const handleNavigate = (tab: NavTab, preset?: GameLaunchPreset) => {
     if (preset) {
@@ -19,9 +21,26 @@ const AppShell: React.FC = () => {
     setActiveTab(tab);
   };
 
+  const handleOpenMushafPage = (pageNumber: number) => {
+    setMushafTargetPage(pageNumber);
+    setActiveTab('mushaf');
+  };
+
   return (
     <Layout activeTab={activeTab} onSelectTab={setActiveTab}>
       {activeTab === 'beranda' && <BerandaPage onNavigate={handleNavigate} />}
+      {activeTab === 'khatam' && (
+        <KhatamPage
+          onLaunchGame={(preset) => handleNavigate('game', preset)}
+          onOpenMushafPage={handleOpenMushafPage}
+        />
+      )}
+      {activeTab === 'mushaf' && (
+        <MushafPage
+          initialPage={mushafTargetPage}
+          onClearInitialPage={() => setMushafTargetPage(null)}
+        />
+      )}
       {activeTab === 'game' && (
         <GamePage
           preset={gamePreset}
@@ -29,11 +48,6 @@ const AppShell: React.FC = () => {
         />
       )}
       {activeTab === 'belajar' && <BelajarPage />}
-      {activeTab === 'mutabaah' && (
-        <MutabaahPage
-          onLaunchGame={(preset) => handleNavigate('game', preset)}
-        />
-      )}
       {activeTab === 'doa' && <DoaPage />}
     </Layout>
   );

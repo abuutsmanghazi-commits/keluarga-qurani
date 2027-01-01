@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Gamepad2,
   Languages,
+  ListOrdered,
   Loader2,
   Plus,
   Puzzle,
@@ -16,6 +17,7 @@ import {
   User,
   Users,
   Volume2,
+  VolumeX,
   WifiOff,
   XCircle,
 } from 'lucide-react';
@@ -32,6 +34,11 @@ import { checkAnswer, generateQuestions } from '../lib/game-engine';
 import { fetchSurahsForScope } from '../lib/quran-service';
 import { getCurrentJuzForMember } from '../lib/ramadan-math';
 import { AGE_MODES, computeStarsEarned } from '../lib/rewards';
+import {
+  playCelebrationSound,
+  playCorrectSound,
+  playWrongSound,
+} from '../lib/sound-effects';
 import { AVATAR_PALETTE } from '../lib/storage';
 import type {
   GameLaunchPreset,
@@ -74,10 +81,17 @@ const MODE_CARDS: Array<{
   },
   {
     id: 'susun',
-    title: 'Susun Ayat',
-    desc: 'Ketuk potongan kata acak untuk menyusun ayat dengan urutan benar.',
+    title: 'Susun Kata',
+    desc: 'Ketuk potongan kata acak untuk menyusun 1 ayat dengan urutan benar.',
     badgeColor: 'bg-[#DCFCE7] text-[#137336]',
     icon: Puzzle,
+  },
+  {
+    id: 'susun_ayat',
+    title: 'Susun Urutan Ayat',
+    desc: 'Urutkan 3–4 ayat berurutan yang diacak dari awal sampai akhir.',
+    badgeColor: 'bg-[#DCFCE7] text-[#137336]',
+    icon: ListOrdered,
   },
   {
     id: 'tebak_surat',
@@ -115,6 +129,8 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
     reciterId,
     setReciterId,
     autoPlayAudio,
+    soundEffectsMuted,
+    setSoundEffectsMuted,
     setMemberAgeMode,
     createMember,
     addMurajaahLog,
@@ -369,6 +385,11 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
   const handleSelectOption = (optionLabel: string) => {
     if (!currentQuestion || answeredCurrent) return;
     const isCorrect = checkAnswer(currentQuestion, optionLabel);
+    if (isCorrect) {
+      playCorrectSound(soundEffectsMuted);
+    } else {
+      playWrongSound(soundEffectsMuted);
+    }
     setSelectedOption(optionLabel);
     setAnsweredCurrent(true);
     setRecords((prev) => [
@@ -388,6 +409,11 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
     if (!currentQuestion || !currentQuestion.chunks || answeredCurrent) return;
     const answerChunks = assembledIndices.map((idx) => currentQuestion.chunks![idx]);
     const isCorrect = checkAnswer(currentQuestion, answerChunks);
+    if (isCorrect) {
+      playCorrectSound(soundEffectsMuted);
+    } else {
+      playWrongSound(soundEffectsMuted);
+    }
     setAnsweredCurrent(true);
     setRecords((prev) => [
       ...prev,
@@ -457,6 +483,10 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
       });
     }
 
+    const totalCorrectEnd = records.filter((r) => r.isCorrect).length;
+    if (computeStarsEarned(totalCorrectEnd, questions.length) >= 2) {
+      playCelebrationSound(soundEffectsMuted);
+    }
     setPhase('result');
   };
 
@@ -603,7 +633,22 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
             Kembali ke pengaturan
           </button>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSoundEffectsMuted(!soundEffectsMuted)}
+              aria-label={soundEffectsMuted ? 'Nyalakan efek suara' : 'Matikan efek suara'}
+              className="inline-flex items-center gap-1 rounded-full border-2 border-[#DAE6FC] bg-white px-2.5 py-1 text-xs font-bold text-[#475569] hover:bg-[#F0F6FF]"
+            >
+              {soundEffectsMuted ? (
+                <VolumeX className="h-3.5 w-3.5 text-[#DC2626]" />
+              ) : (
+                <Volume2 className="h-3.5 w-3.5 text-[#22C55E]" />
+              )}
+              <span className="hidden sm:inline">
+                {soundEffectsMuted ? 'Bisukan' : 'Efek Suara'}
+              </span>
+            </button>
             {playStyle === 'family' && (
               <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#DAE6FC] bg-white py-1 pl-1.5 pr-3 text-xs font-extrabold text-[#0F172A]">
                 <span
@@ -628,7 +673,15 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
           />
         </div>
 
-        <section className="clay-card p-5 sm:p-6">
+        <section
+          className={`clay-card p-5 sm:p-6 ${
+            answeredCurrent && lastRecord
+              ? lastRecord.isCorrect
+                ? 'animate-pop-correct'
+                : 'animate-shake-wrong'
+              : ''
+          }`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-extrabold text-[#1842B4]">
               {currentQuestion.promptHint}
@@ -639,7 +692,8 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
                 ayahNumber={currentQuestion.ayahNumber}
                 reciterId={reciterId}
                 label={
-                  currentQuestion.mode === 'susun'
+                  currentQuestion.mode === 'susun' ||
+                  currentQuestion.mode === 'susun_ayat'
                     ? 'Dengar Murottal (Bantuan)'
                     : 'Putar Murottal Ayat'
                 }
@@ -647,7 +701,8 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
             )}
           </div>
 
-          {currentQuestion.mode !== 'susun' && (
+          {currentQuestion.mode !== 'susun' &&
+            currentQuestion.mode !== 'susun_ayat' && (
             <div
               dir="rtl"
               lang="ar"
@@ -659,7 +714,9 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
           )}
 
           {/* Options for Sambung, Lengkapi Kata, Tebak Surat, Tebak Arti, Tebak Tahsin */}
-          {currentQuestion.mode !== 'susun' && currentQuestion.options && (
+          {currentQuestion.mode !== 'susun' &&
+            currentQuestion.mode !== 'susun_ayat' &&
+            currentQuestion.options && (
             <div
               className={`mt-5 ${
                 currentQuestion.mode === 'lengkapi_kata'
@@ -709,8 +766,10 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
             </div>
           )}
 
-          {/* Mode: Susun Potongan Ayat */}
-          {currentQuestion.mode === 'susun' && currentQuestion.chunks && (
+          {/* Mode: Susun Potongan Kata & Susun Urutan Ayat */}
+          {(currentQuestion.mode === 'susun' ||
+            currentQuestion.mode === 'susun_ayat') &&
+            currentQuestion.chunks && (
             <div className="mt-5 space-y-4">
               <div
                 dir="rtl"
@@ -723,10 +782,18 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
                     dir="ltr"
                     className="py-3 text-center text-xs font-bold text-[#475569]"
                   >
-                    Ketuk potongan ayat di bawah secara berurutan dari kanan ke kiri
+                    {currentQuestion.mode === 'susun_ayat'
+                      ? 'Ketuk kartu ayat di bawah sesuai urutan dari ayat pertama sampai terakhir'
+                      : 'Ketuk potongan kata di bawah secara berurutan dari kanan ke kiri'}
                   </p>
                 ) : (
-                  <div className="flex flex-wrap gap-2">
+                  <div
+                    className={
+                      currentQuestion.mode === 'susun_ayat'
+                        ? 'space-y-2'
+                        : 'flex flex-wrap gap-2'
+                    }
+                  >
                     {assembledIndices.map((chunkIdx, pos) => (
                       <button
                         key={`placed_${pos}_${chunkIdx}`}
@@ -737,8 +804,20 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
                             prev.filter((_, i) => i !== pos)
                           )
                         }
-                        className={`arabic-text ${arabicSizeClass} rounded-2xl border-2 border-[#2563EB] bg-white px-3.5 py-1.5 text-[#0F172A] shadow-xs`}
+                        className={`arabic-text ${arabicSizeClass} rounded-2xl border-2 border-[#2563EB] bg-white px-3.5 py-2 text-[#0F172A] shadow-xs ${
+                          currentQuestion.mode === 'susun_ayat'
+                            ? 'block w-full text-right'
+                            : ''
+                        }`}
                       >
+                        {currentQuestion.mode === 'susun_ayat' && (
+                          <span
+                            dir="ltr"
+                            className="ml-2 inline-block rounded-full bg-[#DBEAFE] px-2 py-0.5 font-sans text-xs font-extrabold text-[#1842B4]"
+                          >
+                            #{pos + 1}
+                          </span>
+                        )}
                         {currentQuestion.chunks![chunkIdx]}
                       </button>
                     ))}
@@ -746,7 +825,15 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
                 )}
               </div>
 
-              <div dir="rtl" lang="ar" className="flex flex-wrap gap-2">
+              <div
+                dir="rtl"
+                lang="ar"
+                className={
+                  currentQuestion.mode === 'susun_ayat'
+                    ? 'space-y-2'
+                    : 'flex flex-wrap gap-2'
+                }
+              >
                 {currentQuestion.chunks.map((chunk, idx) => {
                   const used = assembledIndices.includes(idx);
                   return (
@@ -758,6 +845,10 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
                         setAssembledIndices((prev) => [...prev, idx])
                       }
                       className={`arabic-text ${arabicSizeClass} rounded-2xl border-2 px-3.5 py-2 transition-colors ${
+                        currentQuestion.mode === 'susun_ayat'
+                          ? 'block w-full text-right'
+                          : ''
+                      } ${
                         used
                           ? 'border-transparent bg-[#DBEAFE]/50 text-transparent'
                           : 'border-[#DAE6FC] bg-white text-[#0F172A] hover:border-[#2563EB]'
@@ -799,8 +890,8 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
             <div
               className={`mt-5 rounded-2xl border-2 p-4 ${
                 lastRecord.isCorrect
-                  ? 'border-[#22C55E] bg-[#DCFCE7] text-[#137336]'
-                  : 'border-[#F59E0B] bg-[#FFF7E6] text-[#92400E]'
+                  ? 'animate-pop-correct border-[#22C55E] bg-[#DCFCE7] text-[#137336]'
+                  : 'animate-shake-wrong border-[#F59E0B] bg-[#FFF7E6] text-[#92400E]'
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -809,7 +900,7 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
                     <>
                       <CheckCircle2 className="h-5 w-5 text-[#22C55E]" />
                       <span>
-                        Masya Allah, hebat
+                        ✨ Masya Allah, hebat
                         {playStyle === 'family'
                           ? `, ${currentTurnPlayer.name}!`
                           : '!'}
@@ -1109,7 +1200,7 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
     <div className="space-y-5">
       <div>
         <span className="inline-block rounded-full bg-[#DCFCE7] px-3 py-0.5 text-xs font-extrabold text-[#137336]">
-          6 GAME SERU • 4 MODE USIA • AUDIO MUROTTAL
+          7 GAME SERU • 4 MODE USIA • AUDIO & EFEK SUARA
         </span>
         <h1 className="mt-1 font-display text-2xl font-extrabold text-[#0F172A] sm:text-3xl">
           Game Murajaah Al-Qur'an

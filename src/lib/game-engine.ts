@@ -409,6 +409,59 @@ function buildTebakTahsinQuestions(
   });
 }
 
+function buildSusunUrutanAyatQuestions(
+  surahs: SurahData[],
+  count: number,
+  rng: () => number
+): GameQuestion[] {
+  const blocks: Array<{
+    surah: SurahData;
+    startAyahNumber: number;
+    endAyahNumber: number;
+    verses: string[];
+  }> = [];
+
+  for (const surah of surahs) {
+    if (surah.ayahs.length < 3) continue;
+    const windowSize = surah.ayahs.length >= 4 ? 4 : 3;
+    for (let i = 0; i <= surah.ayahs.length - windowSize; i += 2) {
+      const slice = surah.ayahs.slice(i, i + windowSize);
+      blocks.push({
+        surah,
+        startAyahNumber: slice[0].numberInSurah,
+        endAyahNumber: slice[slice.length - 1].numberInSurah,
+        verses: slice.map((a) => a.text),
+      });
+    }
+  }
+
+  const selected = shuffle(blocks, rng).slice(0, count);
+
+  return selected.map((item, idx) => {
+    let scrambled = shuffle(item.verses, rng);
+    if (
+      item.verses.length > 1 &&
+      scrambled.every((v, i) => v === item.verses[i])
+    ) {
+      scrambled = [...item.verses.slice(1), item.verses[0]];
+    }
+
+    const surahName = canonicalSurahName(item.surah);
+    return {
+      id: `q_susun_ayat_${item.surah.number}_${item.startAyahNumber}_${idx}`,
+      mode: 'susun_ayat',
+      surahNumber: item.surah.number,
+      surahName,
+      ayahNumber: item.startAyahNumber,
+      promptArabic: item.verses[0],
+      promptHint: `Susun urutan QS. ${surahName} ayat ${item.startAyahNumber}–${item.endAyahNumber} dari awal sampai akhir`,
+      correctAnswer: item.verses.join(' ۝ '),
+      chunks: scrambled,
+      correctChunks: item.verses,
+    };
+  });
+}
+
 export function generateQuestions(params: {
   mode: GameMode;
   surahs: SurahData[];
@@ -439,6 +492,9 @@ export function generateQuestions(params: {
   if (mode === 'susun') {
     return buildSusunQuestions(surahs, count, rng);
   }
+  if (mode === 'susun_ayat') {
+    return buildSusunUrutanAyatQuestions(surahs, count, rng);
+  }
   if (mode === 'tebak_arti') {
     return buildTebakArtiQuestions(surahs, count, ageCfg.optionCount, rng);
   }
@@ -449,7 +505,7 @@ export function checkAnswer(
   question: GameQuestion,
   answer: string | string[]
 ): boolean {
-  if (question.mode === 'susun') {
+  if (question.mode === 'susun' || question.mode === 'susun_ayat') {
     if (!Array.isArray(answer) || !question.correctChunks) return false;
     if (answer.length !== question.correctChunks.length) return false;
     return answer.every((chunk, i) => chunk === question.correctChunks![i]);

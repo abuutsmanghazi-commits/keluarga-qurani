@@ -26,6 +26,7 @@ const VALID_GAME_MODES = [
   'sambung',
   'lengkapi_kata',
   'susun',
+  'susun_ayat',
   'tebak_surat',
   'tebak_arti',
   'tebak_tahsin',
@@ -91,6 +92,8 @@ export function createInitialState(): AppState {
     stars: 0,
     learnedHijaiyah: [],
     adabCompleted: false,
+    completedPages: [],
+    lastReadPage: 1,
     mutabaahByDay: {},
     murajaahLogs: [],
     gameHistory: [],
@@ -105,6 +108,7 @@ export function createInitialState(): AppState {
     reciterId: DEFAULT_RECITER_ID,
     playtimeLimitMinutes: 0,
     autoPlayAudio: false,
+    soundEffectsMuted: false,
     members: [defaultMember],
   };
 }
@@ -139,6 +143,8 @@ export function addFamilyMember(
     stars: 0,
     learnedHijaiyah: [],
     adabCompleted: false,
+    completedPages: [],
+    lastReadPage: 1,
     mutabaahByDay: {},
     murajaahLogs: [],
     gameHistory: [],
@@ -369,6 +375,7 @@ export function parseAndValidateBackup(
         ? Math.round(parsed.playtimeLimitMinutes)
         : 0,
     autoPlayAudio: Boolean(parsed.autoPlayAudio),
+    soundEffectsMuted: Boolean(parsed.soundEffectsMuted),
     members: members.map((m) => ({
       ...m,
       ageMode: VALID_AGE_MODES.includes(
@@ -381,6 +388,23 @@ export function parseAndValidateBackup(
         ? m.learnedHijaiyah.filter((id): id is string => typeof id === 'string')
         : [],
       adabCompleted: Boolean(m.adabCompleted),
+      completedPages: Array.isArray(m.completedPages)
+        ? Array.from(
+            new Set(
+              m.completedPages.filter(
+                (p): p is number =>
+                  typeof p === 'number' && Number.isInteger(p) && p >= 1 && p <= 604
+              )
+            )
+          ).sort((a, b) => a - b)
+        : [],
+      lastReadPage:
+        typeof m.lastReadPage === 'number' &&
+        Number.isInteger(m.lastReadPage) &&
+        m.lastReadPage >= 1 &&
+        m.lastReadPage <= 604
+          ? m.lastReadPage
+          : 1,
     })),
   };
 

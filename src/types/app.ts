@@ -7,10 +7,11 @@ export type GameMode =
   | 'sambung'
   | 'lengkapi_kata'
   | 'susun'
+  | 'susun_ayat'
   | 'tebak_surat'
   | 'tebak_arti'
   | 'tebak_tahsin';
-export type NavTab = 'beranda' | 'game' | 'belajar' | 'mutabaah' | 'doa';
+export type NavTab = 'beranda' | 'khatam' | 'mushaf' | 'game' | 'belajar' | 'doa';
 export type PrayerSlot = 'subuh' | 'dzuhur' | 'ashar' | 'maghrib' | 'isya';
 export type PrayerSkyPhase = 'subuh' | 'dzuhur' | 'ashar' | 'maghrib' | 'isya';
 
@@ -90,6 +91,8 @@ export interface FamilyMember {
   stars?: number;
   learnedHijaiyah?: string[];
   adabCompleted?: boolean;
+  completedPages?: number[];
+  lastReadPage?: number;
   mutabaahByDay: Record<number, DailyMutabaah>;
   murajaahLogs: MurajaahLog[];
   gameHistory: GameSessionResult[];
@@ -104,6 +107,7 @@ export interface AppState {
   reciterId?: ReciterId;
   playtimeLimitMinutes?: number;
   autoPlayAudio?: boolean;
+  soundEffectsMuted?: boolean;
   members: FamilyMember[];
 }
 

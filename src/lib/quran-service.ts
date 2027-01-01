@@ -195,3 +195,228 @@ export async function fetchSurahsForScope(
     failedNumbers,
   };
 }
+
+// Standard Mushaf Madinah (604 pages) starting page per Juz 1..30
+export const JUZ_START_PAGES: Record<number, number> = {
+  1: 1,
+  2: 22,
+  3: 42,
+  4: 62,
+  5: 82,
+  6: 102,
+  7: 121,
+  8: 142,
+  9: 162,
+  10: 182,
+  11: 201,
+  12: 222,
+  13: 242,
+  14: 262,
+  15: 282,
+  16: 302,
+  17: 322,
+  18: 342,
+  19: 362,
+  20: 382,
+  21: 402,
+  22: 422,
+  23: 442,
+  24: 462,
+  25: 482,
+  26: 502,
+  27: 522,
+  28: 542,
+  29: 562,
+  30: 582,
+};
+
+export function getJuzForPage(page: number): number {
+  const safe = Math.max(1, Math.min(604, Math.round(page) || 1));
+  let juz = 1;
+  for (let j = 1; j <= 30; j++) {
+    if (safe >= JUZ_START_PAGES[j]) {
+      juz = j;
+    }
+  }
+  return juz;
+}
+
+export function getPageRangeForJuz(juz: number): { start: number; end: number } {
+  const safeJuz = Math.max(1, Math.min(30, Math.round(juz) || 1));
+  const start = JUZ_START_PAGES[safeJuz];
+  const end = safeJuz < 30 ? JUZ_START_PAGES[safeJuz + 1] - 1 : 604;
+  return { start, end };
+}
+
+export interface MushafPageAyah {
+  surahNumber: number;
+  surahNameLatin: string;
+  surahNameArabic: string;
+  numberInSurah: number;
+  text: string;
+  translationId?: string;
+  juz: number;
+}
+
+export interface MushafPageData {
+  pageNumber: number;
+  juz: number;
+  ayahs: MushafPageAyah[];
+}
+
+const PAGE_CACHE_PREFIX = 'keluarga_qurani_page_v1_';
+
+function readCachedPage(pageNumber: number): MushafPageData | null {
+  try {
+    const raw = window.localStorage.getItem(`${PAGE_CACHE_PREFIX}${pageNumber}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as MushafPageData;
+    if (
+      parsed &&
+      typeof parsed.pageNumber === 'number' &&
+      Array.isArray(parsed.ayahs) &&
+      parsed.ayahs.length > 0
+    ) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedPage(page: MushafPageData): void {
+  try {
+    window.localStorage.setItem(
+      `${PAGE_CACHE_PREFIX}${page.pageNumber}`,
+      JSON.stringify(page)
+    );
+  } catch {
+    // ignore storage quota
+  }
+}
+
+function buildOfflineFallbackPage(pageNumber: number): MushafPageData | null {
+  if (pageNumber === 1 && BUNDLED_SURAHS['1']) {
+    const s = BUNDLED_SURAHS['1'];
+    return {
+      pageNumber: 1,
+      juz: 1,
+      ayahs: s.ayahs.map((a) => ({
+        surahNumber: 1,
+        surahNameLatin: 'Al-Fatihah',
+        surahNameArabic: s.nameArabic,
+        numberInSurah: a.numberInSurah,
+        text: a.text,
+        translationId: a.translationId,
+        juz: 1,
+      })),
+    };
+  }
+  if (pageNumber === 604 && BUNDLED_SURAHS['112'] && BUNDLED_SURAHS['113'] && BUNDLED_SURAHS['114']) {
+    const list = [112, 113, 114].flatMap((num) => {
+      const s = BUNDLED_SURAHS[String(num)];
+      const meta = getSurahMeta(num);
+      return s.ayahs.map((a) => ({
+        surahNumber: num,
+        surahNameLatin: meta?.nameLatin ?? s.nameLatin,
+        surahNameArabic: s.nameArabic,
+        numberInSurah: a.numberInSurah,
+        text: a.text,
+        translationId: a.translationId,
+        juz: 30,
+      }));
+    });
+    return { pageNumber: 604, juz: 30, ayahs: list };
+  }
+  return null;
+}
+
+export async function fetchMushafPage(
+  pageNumber: number,
+  fetchFn: typeof fetch = fetch
+): Promise<{ data: MushafPageData; source: 'cache' | 'network' | 'offline_bundle' }> {
+  const safePage = Math.max(1, Math.min(604, Math.round(pageNumber) || 1));
+  const cached = readCachedPage(safePage);
+  if (cached) {
+    return { data: cached, source: 'cache' };
+  }
+
+  try {
+    const [arRes, idRes] = await Promise.all([
+      fetchWithTimeout(
+        `https://api.alquran.cloud/v1/page/${safePage}/quran-uthmani`,
+        fetchFn
+      ),
+      fetchWithTimeout(
+        `https://api.alquran.cloud/v1/page/${safePage}/id.indonesian`,
+        fetchFn
+      ).catch(() => null),
+    ]);
+
+    if (!arRes.ok) {
+      throw new Error(`HTTP ${arRes.status}`);
+    }
+
+    const arJson = (await arRes.json()) as {
+      code: number;
+      data?: {
+        number: number;
+        ayahs: Array<{
+          number: number;
+          numberInSurah: number;
+          juz: number;
+          text: string;
+          surah: { number: number; englishName: string; name: string };
+        }>;
+      };
+    };
+
+    if (arJson.code !== 200 || !arJson.data || !Array.isArray(arJson.data.ayahs)) {
+      throw new Error('Invalid Mushaf page payload');
+    }
+
+    const idMap = new Map<number, string>();
+    if (idRes && idRes.ok) {
+      const idJson = (await idRes.json()) as {
+        code: number;
+        data?: { ayahs?: Array<{ number: number; text: string }> };
+      };
+      if (idJson.code === 200 && Array.isArray(idJson.data?.ayahs)) {
+        for (const a of idJson.data.ayahs) {
+          idMap.set(a.number, String(a.text || '').trim());
+        }
+      }
+    }
+
+    const ayahs: MushafPageAyah[] = arJson.data.ayahs.map((a) => {
+      const meta = getSurahMeta(a.surah.number);
+      return {
+        surahNumber: a.surah.number,
+        surahNameLatin: meta?.nameLatin ?? a.surah.englishName,
+        surahNameArabic: meta?.nameArabic ?? a.surah.name,
+        numberInSurah: a.numberInSurah,
+        text: cleanAyahText(a.surah.number, a.numberInSurah, a.text),
+        translationId: idMap.get(a.number),
+        juz: a.juz,
+      };
+    });
+
+    const pageData: MushafPageData = {
+      pageNumber: safePage,
+      juz: ayahs[0]?.juz ?? getJuzForPage(safePage),
+      ayahs,
+    };
+
+    writeCachedPage(pageData);
+    return { data: pageData, source: 'network' };
+  } catch {
+    const fallback = buildOfflineFallbackPage(safePage);
+    if (fallback) {
+      return { data: fallback, source: 'offline_bundle' };
+    }
+    throw new Error(
+      `Halaman ${safePage} membutuhkan koneksi internet saat pertama kali dibuka.`
+    );
+  }
+}

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
+  BookHeart,
   BookOpen,
-  CalendarCheck,
   ChevronDown,
   Clock,
   Gamepad2,
@@ -11,6 +11,7 @@ import {
   Lock,
   Moon,
   Star,
+  Target,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import type { ArabicFontSize, NavTab } from '../types/app';
@@ -31,10 +32,11 @@ const NAV_ITEMS: Array<{
   icon: React.ComponentType<{ className?: string }>;
 }> = [
   { id: 'beranda', label: 'Beranda', icon: Home },
+  { id: 'khatam', label: 'Khatam', icon: Target },
+  { id: 'mushaf', label: 'Mushaf', icon: BookOpen },
   { id: 'game', label: 'Game', icon: Gamepad2 },
   { id: 'belajar', label: 'Belajar', icon: GraduationCap },
-  { id: 'mutabaah', label: "Mutaba'ah", icon: CalendarCheck },
-  { id: 'doa', label: 'Doa', icon: BookOpen },
+  { id: 'doa', label: 'Doa', icon: BookHeart },
 ];
 
 const FONT_SIZES: Array<{ id: ArabicFontSize; label: string }> = [
@@ -231,7 +233,7 @@ export const Layout: React.FC<LayoutProps> = ({
         aria-label="Navigasi bawah mobile"
         className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-[#DAE6FC] bg-white/95 backdrop-blur-sm lg:hidden"
       >
-        <div className="mx-auto grid max-w-xl grid-cols-5 px-1.5 py-1.5">
+        <div className="mx-auto grid max-w-xl grid-cols-6 px-1 py-1.5">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -240,13 +242,13 @@ export const Layout: React.FC<LayoutProps> = ({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectTab(item.id)}
-                className={`flex flex-col items-center justify-center gap-0.5 rounded-2xl py-2 text-[11px] font-bold transition-colors ${
+                className={`flex flex-col items-center justify-center gap-0.5 rounded-2xl py-2 text-[10px] font-bold transition-colors ${
                   active
                     ? 'bg-[#DBEAFE] text-[#2563EB]'
                     : 'text-[#475569]'
                 }`}
               >
-                <Icon className="h-5 w-5" />
+                <Icon className="h-4.5 w-4.5" />
                 <span>{item.label}</span>
               </button>
             );

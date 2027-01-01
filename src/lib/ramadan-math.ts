@@ -83,10 +83,12 @@ export function calculateMemberStreak(
 }
 
 export function getTotalPagesRead(member: FamilyMember): number {
-  return Object.values(member.mutabaahByDay).reduce(
+  const fromDays = Object.values(member.mutabaahByDay).reduce(
     (sum, day) => sum + (day.pagesRead || 0),
     0
   );
+  const fromCheckedPages = (member.completedPages ?? []).length;
+  return Math.max(fromDays, fromCheckedPages);
 }
 
 export function getCompletedJuzCount(member: FamilyMember): number {

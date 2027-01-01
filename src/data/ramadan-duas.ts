@@ -9,6 +9,7 @@ export interface RamadanDua {
   translation: string;
   source: string;
   targetCount: number;
+  quranRef?: { surah: number; ayah: number };
 }
 
 export const DUA_CATEGORY_LABELS: Record<DuaCategory, string> = {
@@ -235,6 +236,7 @@ export const RAMADAN_DUAS: RamadanDua[] = [
       'Ya Rabb kami, berilah kami kebaikan di dunia dan kebaikan di akhirat, serta lindungilah kami dari azab neraka.',
     source: 'QS. Al-Baqarah: 201',
     targetCount: 3,
+    quranRef: { surah: 2, ayah: 201 },
   },
 
   // Al-Qur'an (2)
@@ -250,6 +252,7 @@ export const RAMADAN_DUAS: RamadanDua[] = [
       'Ya Rabb kami, anugerahkanlah kepada kami pasangan dan keturunan sebagai penyejuk hati kami, dan jadikanlah kami pemimpin bagi orang-orang yang bertakwa.',
     source: 'QS. Al-Furqan: 74',
     targetCount: 3,
+    quranRef: { surah: 25, ayah: 74 },
   },
   {
     id: 'doa-kemudahan-quran',

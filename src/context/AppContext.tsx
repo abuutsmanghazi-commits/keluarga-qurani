@@ -41,6 +41,9 @@ interface AppContextValue {
   setMemberAgeMode: (ageMode: AgeMode) => void;
   toggleHijaiyahLearned: (letterId: string) => void;
   markAdabCompleted: () => void;
+  toggleCompletedPage: (pageNumber: number) => void;
+  markNextPageCompleted: () => number;
+  setLastReadPage: (pageNumber: number) => void;
   setRamadanDay: (day: number) => void;
   setCity: (city: string) => void;
   setArabicFontSize: (size: ArabicFontSize) => void;
@@ -50,6 +53,8 @@ interface AppContextValue {
   setPlaytimeLimitMinutes: (minutes: number) => void;
   autoPlayAudio: boolean;
   setAutoPlayAudio: (enabled: boolean) => void;
+  soundEffectsMuted: boolean;
+  setSoundEffectsMuted: (muted: boolean) => void;
   toggleChecklistItem: (day: number, key: keyof DailyChecklist) => void;
   toggleKhatamPrayer: (day: number, slot: PrayerSlot) => void;
   setDailyPagesRead: (day: number, pages: number) => void;
@@ -126,6 +131,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const reciterId: ReciterId = state.reciterId ?? DEFAULT_RECITER_ID;
   const playtimeLimitMinutes = state.playtimeLimitMinutes ?? 0;
   const autoPlayAudio = Boolean(state.autoPlayAudio);
+  const soundEffectsMuted = Boolean(state.soundEffectsMuted);
 
   const value: AppContextValue = {
     state,
@@ -134,6 +140,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     reciterId,
     playtimeLimitMinutes,
     autoPlayAudio,
+    soundEffectsMuted,
 
     selectMember(memberId) {
       setState((prev) =>
@@ -197,6 +204,62 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }));
     },
 
+    toggleCompletedPage(pageNumber) {
+      const safePage = Math.max(1, Math.min(604, Math.round(pageNumber)));
+      const d = clampRamadanDay(state.ramadanDay);
+      updateActiveMember((member) => {
+        const currentPages = member.completedPages ?? [];
+        const exists = currentPages.includes(safePage);
+        const nextPages = exists
+          ? currentPages.filter((p) => p !== safePage)
+          : [...currentPages, safePage].sort((a, b) => a - b);
+
+        const currentDay = member.mutabaahByDay[d] ?? createEmptyDailyMutabaah(d);
+        const nextDailyRead = Math.max(
+          0,
+          (currentDay.pagesRead || 0) + (exists ? -1 : 1)
+        );
+
+        return {
+          ...member,
+          completedPages: nextPages,
+          lastReadPage: exists ? member.lastReadPage ?? 1 : safePage,
+          mutabaahByDay: {
+            ...member.mutabaahByDay,
+            [d]: {
+              ...currentDay,
+              pagesRead: nextDailyRead,
+              checklist: {
+                ...currentDay.checklist,
+                tilawah: nextDailyRead > 0 ? true : currentDay.checklist.tilawah,
+              },
+              updatedAt: new Date().toISOString(),
+            },
+          },
+        };
+      });
+    },
+
+    markNextPageCompleted() {
+      const done = new Set(activeMember.completedPages ?? []);
+      let next = 1;
+      while (next <= 604 && done.has(next)) {
+        next += 1;
+      }
+      if (next <= 604) {
+        value.toggleCompletedPage(next);
+      }
+      return Math.min(604, next);
+    },
+
+    setLastReadPage(pageNumber) {
+      const safePage = Math.max(1, Math.min(604, Math.round(pageNumber) || 1));
+      updateActiveMember((member) => ({
+        ...member,
+        lastReadPage: safePage,
+      }));
+    },
+
     setRamadanDay(day) {
       setState((prev) => ({ ...prev, ramadanDay: clampRamadanDay(day) }));
     },
@@ -222,6 +285,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setAutoPlayAudio(enabled) {
       setState((prev) => ({ ...prev, autoPlayAudio: enabled }));
+    },
+
+    setSoundEffectsMuted(muted) {
+      setState((prev) => ({ ...prev, soundEffectsMuted: muted }));
     },
 
     toggleChecklistItem(day, key) {

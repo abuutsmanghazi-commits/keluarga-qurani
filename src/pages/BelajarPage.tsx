@@ -8,6 +8,7 @@ import {
   Volume2,
   XCircle,
 } from 'lucide-react';
+import { MakhrajDiagram } from '../components/MakhrajDiagram';
 import { useApp } from '../context/AppContext';
 import { ADAB_LESSONS, ADAB_QUIZ } from '../data/adab-quran';
 import {
@@ -16,6 +17,11 @@ import {
   type HijaiyahLetter,
   type MakhrajGroup,
 } from '../data/hijaiyah';
+import {
+  playHijaiyahLetterAudio,
+  stopHijaiyahAudio,
+  type HarakatType,
+} from '../lib/hijaiyah-audio';
 
 type BelajarTab = 'hijaiyah' | 'adab';
 
@@ -29,22 +35,30 @@ const ADAB_CARD_STYLES: Record<
   pink: { bg: 'bg-[#FCE7F3]/55', badge: 'bg-[#EC4899] text-white', border: 'border-[#F9A8D4]' },
 };
 
-function speakArabicOrText(text: string) {
-  try {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = 'ar-SA';
-      utter.rate = 0.78;
-      window.speechSynthesis.speak(utter);
-    }
-  } catch {
-    // Graceful no-op if speech synthesis unavailable
-  }
-}
-
 export const BelajarPage: React.FC = () => {
   const { activeMember, toggleHijaiyahLearned, markAdabCompleted } = useApp();
+  const [audioSourceNote, setAudioSourceNote] = useState<string>(
+    'Acuan Syaikh Prof. Dr. Aiman Rusydi Suwaid'
+  );
+
+  React.useEffect(() => stopHijaiyahAudio, []);
+
+  const handlePlayLetter = async (
+    letter: HijaiyahLetter,
+    harakat: HarakatType = 'isolated',
+    mark = ''
+  ) => {
+    const modeUsed = await playHijaiyahLetterAudio({
+      letterId: letter.id,
+      arabicText: mark ? `${letter.char}${mark}` : letter.char,
+      harakat,
+    });
+    setAudioSourceNote(
+      modeUsed === 'ayman_mp3'
+        ? 'Memutar rekaman Syaikh Prof. Dr. Aiman Rusydi Suwaid'
+        : 'Acuan makhraj Syaikh Dr. Aiman Suwaid • Audio Arab fasih'
+    );
+  };
   const [subTab, setSubTab] = useState<BelajarTab>('hijaiyah');
   const [makhrajFilter, setMakhrajFilter] = useState<'semua' | MakhrajGroup>(
     'semua'
@@ -334,7 +348,7 @@ export const BelajarPage: React.FC = () => {
                         type="button"
                         onClick={() => {
                           setSelectedLetter(letter);
-                          speakArabicOrText(letter.char);
+                          void handlePlayLetter(letter, 'isolated');
                         }}
                         className={`relative flex flex-col items-center justify-center rounded-2xl border-2 py-2.5 transition-transform active:scale-95 ${st.bg} ${st.border} ${
                           active ? 'ring-2 ring-[#0F172A] ring-offset-1' : ''
@@ -376,7 +390,7 @@ export const BelajarPage: React.FC = () => {
 
                   <button
                     type="button"
-                    onClick={() => speakArabicOrText(selectedLetter.char)}
+                    onClick={() => void handlePlayLetter(selectedLetter, 'isolated')}
                     aria-label={`Dengar bunyi huruf ${selectedLetter.name}`}
                     className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#DBEAFE] text-[#2563EB] hover:bg-[#BFDBFE]"
                   >
@@ -384,24 +398,33 @@ export const BelajarPage: React.FC = () => {
                   </button>
                 </div>
 
+                <p className="mt-1.5 text-[11px] font-bold text-[#1842B4]">
+                  🎙️ {audioSourceNote}
+                </p>
+
+                {/* Visual Anatomi Makharijul Huruf (ala Al-Tajwid / Dr. Ayman Suwaid) */}
+                <div className="mt-3">
+                  <MakhrajDiagram letter={selectedLetter} />
+                </div>
+
                 {/* Big Arabic showcase + Harakat Fathah / Kasrah / Dhammah */}
                 <div
-                  className={`mt-4 rounded-3xl border-2 p-4 text-center ${selectedStyle.bg} ${selectedStyle.border}`}
+                  className={`mt-3 rounded-3xl border-2 p-4 text-center ${selectedStyle.bg} ${selectedStyle.border}`}
                 >
-                  <div className={`arabic-text text-6xl font-bold ${selectedStyle.text}`}>
+                  <div className={`arabic-text text-5xl font-bold ${selectedStyle.text}`}>
                     {selectedLetter.char}
                   </div>
                   <div className="mt-3 grid grid-cols-3 gap-2">
                     {[
-                      { mark: 'َ', label: 'Fathah', sound: selectedLetter.fathah },
-                      { mark: 'ِ', label: 'Kasrah', sound: selectedLetter.kasrah },
-                      { mark: 'ُ', label: 'Dhammah', sound: selectedLetter.dhammah },
+                      { key: 'fathah' as const, mark: 'َ', label: 'Fathah', sound: selectedLetter.fathah },
+                      { key: 'kasrah' as const, mark: 'ِ', label: 'Kasrah', sound: selectedLetter.kasrah },
+                      { key: 'dhammah' as const, mark: 'ُ', label: 'Dhammah', sound: selectedLetter.dhammah },
                     ].map((h) => (
                       <button
                         key={h.label}
                         type="button"
                         onClick={() =>
-                          speakArabicOrText(`${selectedLetter.char}${h.mark}`)
+                          void handlePlayLetter(selectedLetter, h.key, h.mark)
                         }
                         className="rounded-2xl bg-white/90 px-2 py-2 text-center shadow-xs hover:bg-white"
                       >

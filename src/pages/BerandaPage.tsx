@@ -480,7 +480,25 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({ onNavigate }) => {
       </section>
 
       {/* QUICK PLAYFUL KID ACTIONS */}
-      <section className="grid gap-3 sm:grid-cols-3">
+      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <button
+          type="button"
+          onClick={() => onNavigate('khatam')}
+          className="clay-btn-cta flex items-center justify-center gap-2 px-4 py-3.5 text-sm sm:text-base"
+        >
+          <Check className="h-5 w-5" />
+          Target Khatam (Per Halaman)
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('mushaf')}
+          className="clay-btn-primary flex items-center justify-center gap-2 px-4 py-3.5 text-sm sm:text-base"
+        >
+          <BookOpen className="h-5 w-5" />
+          Baca Mushaf 30 Juz
+        </button>
+
         <button
           type="button"
           onClick={() =>
@@ -489,28 +507,19 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({ onNavigate }) => {
               juz: currentJuz,
             })
           }
-          className="clay-btn-cta flex items-center justify-center gap-2.5 px-5 py-4 text-base"
+          className="flex items-center justify-center gap-2 rounded-full border-[3px] border-[#4ADE80] bg-[#DCFCE7] px-4 py-3.5 font-display text-sm font-bold text-[#137336] shadow-[0_5px_0_#86EFAC] transition-transform hover:bg-[#BBF7D0] active:translate-y-0.5 sm:text-base"
         >
           <Gamepad2 className="h-5 w-5" />
-          Main 6 Game Juz {currentJuz}
+          7 Game Juz {currentJuz}
         </button>
 
         <button
           type="button"
           onClick={() => onNavigate('belajar')}
-          className="clay-btn-primary flex items-center justify-center gap-2.5 px-5 py-4 text-base"
+          className="flex items-center justify-center gap-2 rounded-full border-[3px] border-[#F472B6] bg-[#FCE7F3] px-4 py-3.5 font-display text-sm font-bold text-[#B81F64] shadow-[0_5px_0_#F9A8D4] transition-transform hover:bg-[#FBCFE8] active:translate-y-0.5 sm:text-base"
         >
           <GraduationCap className="h-5 w-5" />
-          Belajar Hijaiyah & Adab
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate('doa')}
-          className="flex items-center justify-center gap-2.5 rounded-full border-[3px] border-[#F472B6] bg-[#FCE7F3] px-5 py-4 font-display text-base font-bold text-[#B81F64] shadow-[0_5px_0_#F9A8D4] transition-transform hover:bg-[#FBCFE8] active:translate-y-0.5"
-        >
-          <BookOpen className="h-5 w-5" />
-          24 Doa Anak & Ramadan
+          Hijaiyah & Makhraj
         </button>
       </section>
 
@@ -558,10 +567,10 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({ onNavigate }) => {
               </span>
               <button
                 type="button"
-                onClick={() => onNavigate('mutabaah')}
+                onClick={() => onNavigate('khatam')}
                 className="text-xs font-extrabold text-[#2563EB] hover:underline"
               >
-                Buka Mutaba'ah & Rapor
+                Centang Per 1 Halaman & Mutaba'ah
               </button>
             </div>
 
