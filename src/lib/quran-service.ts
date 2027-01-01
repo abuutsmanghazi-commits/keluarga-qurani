@@ -104,7 +104,7 @@ export async function fetchSurah(
     return { data: cached, source: 'cache' };
   }
 
-  const url = `https://api.alquran.cloud/v1/surah/${surahNumber}/quran-uthmani`;
+  const url = `https://api.alquran.cloud/v1/surah/${surahNumber}/editions/quran-uthmani,id.indonesian`;
   const res = await fetchWithTimeout(url, fetchFn);
   if (!res.ok) {
     throw new Error(`Gagal memuat surat ${surahNumber} (HTTP ${res.status})`);
@@ -112,28 +112,50 @@ export async function fetchSurah(
 
   const payload = (await res.json()) as {
     code: number;
-    data?: {
-      number: number;
-      englishName: string;
-      name: string;
-      ayahs: Array<{ numberInSurah: number; text: string }>;
-    };
+    data?:
+      | {
+          number: number;
+          englishName: string;
+          name: string;
+          ayahs: Array<{ numberInSurah: number; text: string }>;
+        }
+      | Array<{
+          number: number;
+          englishName: string;
+          name: string;
+          ayahs: Array<{ numberInSurah: number; text: string }>;
+        }>;
   };
 
-  if (payload.code !== 200 || !payload.data || !Array.isArray(payload.data.ayahs)) {
+  if (payload.code !== 200 || !payload.data) {
     throw new Error(`Data surat ${surahNumber} tidak sesuai`);
   }
 
+  const arabicData = Array.isArray(payload.data) ? payload.data[0] : payload.data;
+  const idData = Array.isArray(payload.data) ? payload.data[1] : undefined;
+
+  if (!arabicData || !Array.isArray(arabicData.ayahs)) {
+    throw new Error(`Data ayat surat ${surahNumber} tidak lengkap`);
+  }
+
+  const idMap = new Map<number, string>();
+  if (idData && Array.isArray(idData.ayahs)) {
+    for (const a of idData.ayahs) {
+      idMap.set(a.numberInSurah, String(a.text || '').trim());
+    }
+  }
+
   const meta = getSurahMeta(surahNumber);
-  const ayahs: Ayah[] = payload.data.ayahs.map((a) => ({
+  const ayahs: Ayah[] = arabicData.ayahs.map((a) => ({
     numberInSurah: a.numberInSurah,
     text: cleanAyahText(surahNumber, a.numberInSurah, a.text),
+    translationId: idMap.get(a.numberInSurah),
   }));
 
   const surah: SurahData = {
     number: surahNumber,
-    nameLatin: meta?.nameLatin ?? payload.data.englishName,
-    nameArabic: meta?.nameArabic ?? payload.data.name,
+    nameLatin: meta?.nameLatin ?? arabicData.englishName,
+    nameArabic: meta?.nameArabic ?? arabicData.name,
     ayahs,
   };
 

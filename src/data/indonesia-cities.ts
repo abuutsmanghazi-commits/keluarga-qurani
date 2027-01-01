@@ -41,6 +41,7 @@ function makeRegionalTimings(deltaFromJakartaMinutes: number): PrayerTimings {
   const base: PrayerTimings = {
     Imsak: '04:30',
     Fajr: '04:40',
+    Sunrise: '05:56',
     Dhuhr: '12:00',
     Asr: '15:15',
     Maghrib: '18:04',
@@ -50,6 +51,7 @@ function makeRegionalTimings(deltaFromJakartaMinutes: number): PrayerTimings {
   return {
     Imsak: shiftTime(base.Imsak, deltaFromJakartaMinutes),
     Fajr: shiftTime(base.Fajr, deltaFromJakartaMinutes),
+    Sunrise: shiftTime(base.Sunrise!, deltaFromJakartaMinutes),
     Dhuhr: shiftTime(base.Dhuhr, deltaFromJakartaMinutes),
     Asr: shiftTime(base.Asr, deltaFromJakartaMinutes),
     Maghrib: shiftTime(base.Maghrib, deltaFromJakartaMinutes),
@@ -57,7 +59,6 @@ function makeRegionalTimings(deltaFromJakartaMinutes: number): PrayerTimings {
   };
 }
 
-// Approximate local-time offsets relative to Jakarta (WIB/WITA/WIT local clock)
 const CITY_LOCAL_OFFSET_MINUTES: Record<string, number> = {
   Jakarta: 0,
   Bogor: 0,
@@ -77,7 +78,6 @@ const CITY_LOCAL_OFFSET_MINUTES: Record<string, number> = {
   Medan: 32,
   'Banda Aceh': 44,
   Pontianak: -10,
-  // WITA (UTC+8 local clock)
   Denpasar: 26,
   Mataram: 22,
   Banjarmasin: 29,
@@ -85,7 +85,6 @@ const CITY_LOCAL_OFFSET_MINUTES: Record<string, number> = {
   Samarinda: 17,
   Makassar: 12,
   Manado: -4,
-  // WIT (UTC+9 local clock)
   Jayapura: -16,
 };
 

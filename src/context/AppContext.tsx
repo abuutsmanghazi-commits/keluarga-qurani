@@ -11,6 +11,7 @@ import {
 import { DEFAULT_RECITER_ID } from '../lib/audio-service';
 import { calculateKhatamPlan, clampRamadanDay } from '../lib/ramadan-math';
 import type {
+  AgeMode,
   AppState,
   ArabicFontSize,
   DailyChecklist,
@@ -30,17 +31,25 @@ interface AppContextValue {
   createMember: (input: {
     name: string;
     role: MemberRole;
+    ageMode?: AgeMode;
     avatarColor: string;
     khatamTarget: number;
     customPagesPerDay?: number;
   }) => void;
   removeMember: (memberId: string) => string | undefined;
   updateMemberKhatam: (khatamTarget: number, customPagesPerDay?: number) => void;
+  setMemberAgeMode: (ageMode: AgeMode) => void;
+  toggleHijaiyahLearned: (letterId: string) => void;
+  markAdabCompleted: () => void;
   setRamadanDay: (day: number) => void;
   setCity: (city: string) => void;
   setArabicFontSize: (size: ArabicFontSize) => void;
   reciterId: ReciterId;
   setReciterId: (reciterId: ReciterId) => void;
+  playtimeLimitMinutes: number;
+  setPlaytimeLimitMinutes: (minutes: number) => void;
+  autoPlayAudio: boolean;
+  setAutoPlayAudio: (enabled: boolean) => void;
   toggleChecklistItem: (day: number, key: keyof DailyChecklist) => void;
   toggleKhatamPrayer: (day: number, slot: PrayerSlot) => void;
   setDailyPagesRead: (day: number, pages: number) => void;
@@ -115,12 +124,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const reciterId: ReciterId = state.reciterId ?? DEFAULT_RECITER_ID;
+  const playtimeLimitMinutes = state.playtimeLimitMinutes ?? 0;
+  const autoPlayAudio = Boolean(state.autoPlayAudio);
 
   const value: AppContextValue = {
     state,
     activeMember,
     arabicSizeClass,
     reciterId,
+    playtimeLimitMinutes,
+    autoPlayAudio,
 
     selectMember(memberId) {
       setState((prev) =>
@@ -154,6 +167,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }));
     },
 
+    setMemberAgeMode(ageMode) {
+      updateActiveMember((member) => ({
+        ...member,
+        ageMode,
+      }));
+    },
+
+    toggleHijaiyahLearned(letterId) {
+      updateActiveMember((member) => {
+        const current = member.learnedHijaiyah ?? [];
+        const exists = current.includes(letterId);
+        const next = exists
+          ? current.filter((id) => id !== letterId)
+          : [...current, letterId];
+        return {
+          ...member,
+          learnedHijaiyah: next,
+          stars: !exists ? (member.stars ?? 0) + 1 : member.stars ?? 0,
+        };
+      });
+    },
+
+    markAdabCompleted() {
+      updateActiveMember((member) => ({
+        ...member,
+        adabCompleted: true,
+        stars: member.adabCompleted ? member.stars ?? 0 : (member.stars ?? 0) + 3,
+      }));
+    },
+
     setRamadanDay(day) {
       setState((prev) => ({ ...prev, ramadanDay: clampRamadanDay(day) }));
     },
@@ -170,6 +213,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setReciterId(nextReciterId) {
       setState((prev) => ({ ...prev, reciterId: nextReciterId }));
+    },
+
+    setPlaytimeLimitMinutes(minutes) {
+      const safe = Math.max(0, Math.min(180, Math.round(minutes) || 0));
+      setState((prev) => ({ ...prev, playtimeLimitMinutes: safe }));
+    },
+
+    setAutoPlayAudio(enabled) {
+      setState((prev) => ({ ...prev, autoPlayAudio: enabled }));
     },
 
     toggleChecklistItem(day, key) {
@@ -305,6 +357,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     recordGameSessionForMember(memberId, session) {
       updateMemberById(memberId, (member) => ({
         ...member,
+        stars: (member.stars ?? 0) + (session.starsEarned ?? 0),
         gameHistory: [
           {
             ...session,

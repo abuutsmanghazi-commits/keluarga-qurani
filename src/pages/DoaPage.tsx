@@ -8,7 +8,8 @@ import {
 } from '../data/ramadan-duas';
 
 const CATEGORIES: Array<{ id: 'semua' | DuaCategory; label: string }> = [
-  { id: 'semua', label: 'Semua' },
+  { id: 'semua', label: `Semua (${RAMADAN_DUAS.length})` },
+  { id: 'harian', label: DUA_CATEGORY_LABELS.harian },
   { id: 'puasa', label: DUA_CATEGORY_LABELS.puasa },
   { id: 'lailatul_qadar', label: DUA_CATEGORY_LABELS.lailatul_qadar },
   { id: 'quran', label: DUA_CATEGORY_LABELS.quran },
@@ -38,11 +39,15 @@ export const DoaPage: React.FC = () => {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="font-editorial text-2xl font-bold text-[#132520]">
-          Doa & Dzikir Ramadan
+        <span className="inline-block rounded-full bg-[#FCE7F3] px-3 py-0.5 text-xs font-extrabold text-[#B81F64]">
+          24 DOA POPULER ANAK & RAMADAN
+        </span>
+        <h1 className="mt-1 font-display text-2xl font-extrabold text-[#0F172A] sm:text-3xl">
+          Doa Harian & Dzikir Ramadan
         </h1>
-        <p className="mt-1 text-sm text-[#526860]">
-          Bacaan inti dari sahur, berbuka, tadarus keluarga, hingga 10 malam terakhir.
+        <p className="mt-0.5 text-sm font-semibold text-[#475569]">
+          Lengkap dengan tulisan Arab jelas, latin, arti, rujukan hadits, dan
+          penghitung tasbih interaktif.
         </p>
       </div>
 
@@ -53,11 +58,13 @@ export const DoaPage: React.FC = () => {
             <button
               key={cat.id}
               type="button"
+              role="tab"
+              aria-selected={active}
               onClick={() => setSelectedCategory(cat.id)}
-              className={`rounded-xl px-3.5 py-2 text-sm font-medium transition-colors ${
+              className={`rounded-full px-4 py-2 text-xs font-extrabold transition-colors sm:text-sm ${
                 active
-                  ? 'bg-[#145346] text-white'
-                  : 'border border-[#DCE4DC] bg-white text-[#526860] hover:bg-[#EDF3EE] hover:text-[#132520]'
+                  ? 'bg-[#2563EB] text-white shadow-xs'
+                  : 'border-2 border-[#DAE6FC] bg-white text-[#475569] hover:bg-[#DBEAFE] hover:text-[#1842B4]'
               }`}
             >
               {cat.label}
@@ -67,21 +74,23 @@ export const DoaPage: React.FC = () => {
       </div>
 
       <div className="space-y-4">
-        {visibleDuas.map((dua) => {
+        {visibleDuas.map((dua, idx) => {
           const count = counts[dua.id] ?? 0;
           const reachedTarget = count >= dua.targetCount;
 
           return (
-            <article
-              key={dua.id}
-              className="rounded-2xl border border-[#DCE4DC] bg-white p-5"
-            >
+            <article key={dua.id} className="clay-card p-5">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <span className="inline-block rounded-lg bg-[#EDF3EE] px-2.5 py-0.5 text-xs font-medium text-[#145346]">
-                    {DUA_CATEGORY_LABELS[dua.category]}
-                  </span>
-                  <h2 className="mt-1.5 font-editorial text-lg font-semibold text-[#132520]">
+                  <div className="flex items-center gap-2">
+                    <span className="inline-block rounded-full bg-[#DBEAFE] px-2.5 py-0.5 text-[11px] font-extrabold text-[#1842B4]">
+                      {DUA_CATEGORY_LABELS[dua.category]}
+                    </span>
+                    <span className="text-[11px] font-bold text-[#64748B]">
+                      Doa {idx + 1} dari {visibleDuas.length}
+                    </span>
+                  </div>
+                  <h2 className="mt-1.5 font-display text-xl font-bold text-[#0F172A]">
                     {dua.title}
                   </h2>
                 </div>
@@ -92,10 +101,10 @@ export const DoaPage: React.FC = () => {
                       type="button"
                       onClick={() => incrementCount(dua.id)}
                       aria-label={`Hitung dzikir ${dua.title}`}
-                      className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold tabular-nums transition-colors ${
+                      className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-extrabold tabular-nums transition-colors ${
                         reachedTarget
-                          ? 'bg-[#1B7A56] text-white'
-                          : 'bg-[#FBF4E4] text-[#8A6118] hover:bg-[#f4e6c4]'
+                          ? 'bg-[#22C55E] text-white'
+                          : 'bg-[#FEF4C7] text-[#B45309] hover:bg-[#FDE68A]'
                       }`}
                     >
                       {reachedTarget && <CheckCircle2 className="h-4 w-4" />}
@@ -105,7 +114,7 @@ export const DoaPage: React.FC = () => {
                       type="button"
                       onClick={() => resetCount(dua.id)}
                       aria-label={`Reset hitungan ${dua.title}`}
-                      className="rounded-xl border border-[#DCE4DC] p-2 text-[#526860] hover:bg-[#F6F8F5]"
+                      className="rounded-full border-2 border-[#DAE6FC] p-2 text-[#475569] hover:bg-[#F0F6FF]"
                     >
                       <RotateCcw className="h-4 w-4" />
                     </button>
@@ -116,16 +125,20 @@ export const DoaPage: React.FC = () => {
               <p
                 dir="rtl"
                 lang="ar"
-                className={`arabic-text ${arabicSizeClass} mt-4 rounded-xl bg-[#F6F8F5] px-4 py-4 text-right text-[#132520]`}
+                className={`arabic-text ${arabicSizeClass} mt-4 rounded-3xl border-2 border-[#DAE6FC] bg-[#F0F6FF] px-5 py-4 text-right text-[#0F172A]`}
               >
                 {dua.arabic}
               </p>
 
-              <p className="mt-3 text-sm italic text-[#145346]">{dua.latin}</p>
-              <p className="mt-2 text-sm leading-relaxed text-[#132520]">
+              <p className="mt-3 text-sm font-bold italic text-[#137336]">
+                {dua.latin}
+              </p>
+              <p className="mt-2 text-sm font-semibold leading-relaxed text-[#0F172A]">
                 {dua.translation}
               </p>
-              <p className="mt-2.5 text-xs text-[#526860]">Rujukan: {dua.source}</p>
+              <p className="mt-2.5 text-xs font-semibold text-[#64748B]">
+                Rujukan: {dua.source}
+              </p>
             </article>
           );
         })}

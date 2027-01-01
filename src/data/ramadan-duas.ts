@@ -1,4 +1,4 @@
-export type DuaCategory = 'puasa' | 'lailatul_qadar' | 'quran' | 'dzikir';
+export type DuaCategory = 'puasa' | 'lailatul_qadar' | 'quran' | 'dzikir' | 'harian';
 
 export interface RamadanDua {
   id: string;
@@ -13,12 +13,14 @@ export interface RamadanDua {
 
 export const DUA_CATEGORY_LABELS: Record<DuaCategory, string> = {
   puasa: 'Puasa & Berbuka',
+  harian: 'Doa Harian Anak',
   lailatul_qadar: 'Lailatul Qadar',
   quran: "Al-Qur'an",
   dzikir: 'Dzikir Pagi & Petang',
 };
 
 export const RAMADAN_DUAS: RamadanDua[] = [
+  // Puasa & Berbuka (3)
   {
     id: 'niat-puasa',
     category: 'puasa',
@@ -49,20 +51,172 @@ export const RAMADAN_DUAS: RamadanDua[] = [
     id: 'doa-berbuka-umum',
     category: 'puasa',
     title: 'Doa Berbuka Puasa (Masyhur)',
-    arabic:
-      'اَللّٰهُمَّ لَكَ صُمْتُ وَعَلَى رِزْقِكَ أَفْطَرْتُ',
+    arabic: 'اَللّٰهُمَّ لَكَ صُمْتُ وَعَلَى رِزْقِكَ أَفْطَرْتُ',
     latin: 'Allāhumma laka shumtu wa ‘alā rizqika afthartu.',
     translation:
       'Ya Allah, hanya untuk-Mu aku berpuasa dan atas rezeki-Mu aku berbuka.',
     source: 'HR. Abu Dawud no. 2358',
     targetCount: 1,
   },
+
+  // Doa Harian Anak & Keluarga (14 — total 24 doa!)
+  {
+    id: 'doa-sebelum-makan',
+    category: 'harian',
+    title: 'Doa Sebelum Makan',
+    arabic: 'بِسْمِ اللّٰهِ',
+    latin: 'Bismillāh (dan jika lupa di awal: Bismillāhi fī awwalihi wa ākhirihi).',
+    translation: 'Dengan menyebut nama Allah.',
+    source: 'HR. Bukhari no. 5376 & Abu Dawud no. 3767',
+    targetCount: 1,
+  },
+  {
+    id: 'doa-sesudah-makan',
+    category: 'harian',
+    title: 'Doa Sesudah Makan',
+    arabic:
+      'اَلْحَمْدُ لِلّٰهِ الَّذِي أَطْعَمَنِي هٰذَا وَرَزَقَنِيهِ مِنْ غَيْرِ حَوْلٍ مِنِّي وَلَا قُوَّةٍ',
+    latin:
+      'Alhamdulillāhil-ladzī ath‘amanī hādzā wa razaqanīhi min ghairi haulin minnī wa lā quwwah.',
+    translation:
+      'Segala puji bagi Allah yang telah memberiku makanan ini dan merezekikannya kepadaku tanpa daya dan kekuatan dariku.',
+    source: 'HR. Tirmidzi no. 3458 (Hasan)',
+    targetCount: 1,
+  },
+  {
+    id: 'doa-sebelum-tidur',
+    category: 'harian',
+    title: 'Doa Sebelum Tidur',
+    arabic: 'بِاسْمِكَ اللّٰهُمَّ أَمُوتُ وَأَحْيَا',
+    latin: 'Bismikallāhumma amūtu wa ahyā.',
+    translation: 'Dengan nama-Mu ya Allah, aku mati dan aku hidup.',
+    source: 'HR. Bukhari no. 6324',
+    targetCount: 1,
+  },
+  {
+    id: 'doa-bangun-tidur',
+    category: 'harian',
+    title: 'Doa Bangun Tidur',
+    arabic:
+      'اَلْحَمْدُ لِلّٰهِ الَّذِي أَحْيَانَا بَعْدَ مَا أَمَاتَنَا وَإِلَيْهِ النُّشُورُ',
+    latin:
+      'Alhamdulillāhil-ladzī ahyānā ba‘da mā amātanā wa ilaihin-nusyūr.',
+    translation:
+      'Segala puji bagi Allah yang telah menghidupkan kami setelah mematikan kami, dan kepada-Nya kami kembali.',
+    source: 'HR. Bukhari no. 6312',
+    targetCount: 1,
+  },
+  {
+    id: 'doa-kedua-orang-tua',
+    category: 'harian',
+    title: 'Doa untuk Kedua Orang Tua',
+    arabic: 'رَبِّ اغْفِرْ لِي وَلِوَالِدَيَّ وَارْحَمْهُمَا كَمَا رَبَّيَانِي صَغِيرًا',
+    latin: 'Rabbighfirlī wa liwālidayya warhamhumā kamā rabbayānī shaghīrā.',
+    translation:
+      'Ya Rabb-ku, ampunilah aku dan kedua orang tuaku, serta sayangilah keduanya sebagaimana mereka menyayangiku di waktu kecil.',
+    source: 'QS. Al-Isra’: 24',
+    targetCount: 3,
+  },
+  {
+    id: 'doa-sebelum-belajar',
+    category: 'harian',
+    title: 'Doa Sebelum Belajar',
+    arabic: 'رَبِّ زِدْنِي عِلْمًا وَارْزُقْنِي فَهْمًا',
+    latin: 'Rabbi zidnī ‘ilman warzuqnī fahmā.',
+    translation: 'Ya Rabb-ku, tambahkanlah ilmu kepadaku dan berilah aku pemahaman yang baik.',
+    source: 'QS. Taha: 114 & doa masyhur penuntut ilmu',
+    targetCount: 1,
+  },
+  {
+    id: 'doa-masuk-kamar-mandi',
+    category: 'harian',
+    title: 'Doa Masuk Kamar Mandi',
+    arabic: 'اَللّٰهُمَّ إِنِّي أَعُوذُ بِكَ مِنَ الْخُبُثِ وَالْخَبَائِثِ',
+    latin: 'Allāhumma innī a‘ūdzu bika minal-khubutsi wal-khabā’its.',
+    translation: 'Ya Allah, sesungguhnya aku berlindung kepada-Mu dari gangguan setan laki-laki dan perempuan.',
+    source: 'HR. Bukhari no. 142 & Muslim no. 375',
+    targetCount: 1,
+  },
+  {
+    id: 'doa-keluar-kamar-mandi',
+    category: 'harian',
+    title: 'Doa Keluar Kamar Mandi',
+    arabic: 'غُفْرَانَكَ',
+    latin: 'Ghufrānaka.',
+    translation: 'Aku memohon ampunan-Mu (ya Allah).',
+    source: 'HR. Abu Dawud no. 30 & Tirmidzi no. 7 (Shahih)',
+    targetCount: 1,
+  },
+  {
+    id: 'doa-keluar-rumah',
+    category: 'harian',
+    title: 'Doa Keluar Rumah',
+    arabic: 'بِسْمِ اللّٰهِ تَوَكَّلْتُ عَلَى اللّٰهِ وَلَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللّٰهِ',
+    latin: 'Bismillāhi tawakkaltu ‘alallāhi wa lā haula wa lā quwwata illā billāh.',
+    translation: 'Dengan nama Allah, aku bertawakal kepada Allah. Tiada daya dan kekuatan kecuali dengan pertolongan Allah.',
+    source: 'HR. Abu Dawud no. 5095 & Tirmidzi no. 3426',
+    targetCount: 1,
+  },
+  {
+    id: 'doa-masuk-masjid',
+    category: 'harian',
+    title: 'Doa Masuk Masjid',
+    arabic: 'اَللّٰهُمَّ افْتَحْ لِي أَبْوَابَ رَحْمَتِكَ',
+    latin: 'Allāhummaftah lī abwāba rahmatik.',
+    translation: 'Ya Allah, bukakanlah bagiku pintu-pintu rahmat-Mu.',
+    source: 'HR. Muslim no. 713',
+    targetCount: 1,
+  },
+  {
+    id: 'doa-keluar-masjid',
+    category: 'harian',
+    title: 'Doa Keluar Masjid',
+    arabic: 'اَللّٰهُمَّ إِنِّي أَسْأَلُكَ مِنْ فَضْلِكَ',
+    latin: 'Allāhumma innī as’aluka min fadhlik.',
+    translation: 'Ya Allah, sesungguhnya aku memohon kepada-Mu sebagian dari karunia-Mu.',
+    source: 'HR. Muslim no. 713',
+    targetCount: 1,
+  },
+  {
+    id: 'doa-naik-kendaraan',
+    category: 'harian',
+    title: 'Doa Naik Kendaraan',
+    arabic:
+      'سُبْحَانَ الَّذِي سَخَّرَ لَنَا هٰذَا وَمَا كُنَّا لَهُ مُقْرِنِينَ وَإِنَّا إِلَى رَبِّنَا لَمُنْقَلِبُونَ',
+    latin:
+      'Subhānal-ladzī sakhkhara lanā hādzā wa mā kunnā lahū muqrinīn, wa innā ilā rabbinā lamunqalibūn.',
+    translation:
+      'Maha Suci Allah yang telah menundukkan kendaraan ini bagi kami, padahal kami sebelumnya tidak mampu menguasainya, dan sesungguhnya kami akan kembali kepada Rabb kami.',
+    source: 'QS. Az-Zukhruf: 13–14',
+    targetCount: 1,
+  },
+  {
+    id: 'doa-turun-hujan',
+    category: 'harian',
+    title: 'Doa Ketika Turun Hujan',
+    arabic: 'اَللّٰهُمَّ صَيِّبًا نَافِعًا',
+    latin: 'Allāhumma shayyiban nāfi‘ā.',
+    translation: 'Ya Allah, turunkanlah hujan yang bermanfaat.',
+    source: 'HR. Bukhari no. 1032',
+    targetCount: 1,
+  },
+  {
+    id: 'doa-bercermin',
+    category: 'harian',
+    title: 'Doa Memohon Akhlak Mulia',
+    arabic: 'اَللّٰهُمَّ كَمَا حَسَّنْتَ خَلْقِي فَحَسِّنْ خُلُقِي',
+    latin: 'Allāhumma kamā hassanta khalqī fa hassin khuluqī.',
+    translation: 'Ya Allah, sebagaimana Engkau telah memperindah penciptaanku, maka perindahlah akhlakku.',
+    source: 'HR. Ahmad no. 24392 (Shahih)',
+    targetCount: 1,
+  },
+
+  // Lailatul Qadar (2)
   {
     id: 'doa-lailatul-qadar',
     category: 'lailatul_qadar',
     title: 'Doa Malam Lailatul Qadar',
-    arabic:
-      'اَللّٰهُمَّ إِنَّكَ عَفُوٌّ تُحِبُّ الْعَفْوَ فَاعْفُ عَنِّي',
+    arabic: 'اَللّٰهُمَّ إِنَّكَ عَفُوٌّ تُحِبُّ الْعَفْوَ فَاعْفُ عَنِّي',
     latin: 'Allāhumma innaka ‘afuwwun tuhibbul-‘afwa fa‘fu ‘annī.',
     translation:
       'Ya Allah, sesungguhnya Engkau Maha Pemaaf dan menyukai pemaafan, maka maafkanlah aku.',
@@ -82,6 +236,8 @@ export const RAMADAN_DUAS: RamadanDua[] = [
     source: 'QS. Al-Baqarah: 201',
     targetCount: 3,
   },
+
+  // Al-Qur'an (2)
   {
     id: 'doa-keluarga-qurani',
     category: 'quran',
@@ -108,6 +264,8 @@ export const RAMADAN_DUAS: RamadanDua[] = [
     source: 'HR. Ahmad no. 3712 (Shahih)',
     targetCount: 1,
   },
+
+  // Dzikir Pagi & Petang (3)
   {
     id: 'sayyidul-istighfar',
     category: 'dzikir',

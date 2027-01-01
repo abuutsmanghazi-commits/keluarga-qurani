@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Layout } from './components/Layout';
 import { AppProvider } from './context/AppContext';
+import { BelajarPage } from './pages/BelajarPage';
 import { BerandaPage } from './pages/BerandaPage';
 import { DoaPage } from './pages/DoaPage';
 import { GamePage } from './pages/GamePage';
@@ -27,6 +28,7 @@ const AppShell: React.FC = () => {
           onClearPreset={() => setGamePreset(null)}
         />
       )}
+      {activeTab === 'belajar' && <BelajarPage />}
       {activeTab === 'mutabaah' && (
         <MutabaahPage
           onLaunchGame={(preset) => handleNavigate('game', preset)}

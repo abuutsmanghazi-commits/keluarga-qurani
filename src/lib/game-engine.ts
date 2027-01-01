@@ -1,5 +1,13 @@
 import { SURAH_META, getSurahMeta } from '../data/surah-meta';
-import type { GameMode, GameOption, GameQuestion, SurahData } from '../types/app';
+import { TAHSIN_QUESTION_BANK } from '../data/tahsin-quiz';
+import type {
+  AgeMode,
+  GameMode,
+  GameOption,
+  GameQuestion,
+  SurahData,
+} from '../types/app';
+import { getAgeModeConfig } from './rewards';
 
 function canonicalSurahName(surah: SurahData): string {
   return getSurahMeta(surah.number)?.nameLatin ?? surah.nameLatin;
@@ -23,7 +31,6 @@ export function splitAyahIntoChunks(arabicText: string): string[] {
     return words;
   }
 
-  // Group into 4-6 readable chunks for comfortable tapping on mobile
   const targetChunks = words.length <= 8 ? 4 : words.length <= 14 ? 5 : 6;
   const baseSize = Math.floor(words.length / targetChunks);
   const remainder = words.length % targetChunks;
@@ -43,6 +50,7 @@ export function splitAyahIntoChunks(arabicText: string): string[] {
 function buildSambungQuestions(
   surahs: SurahData[],
   count: number,
+  optionCount: number,
   rng: () => number
 ): GameQuestion[] {
   interface Pair {
@@ -64,12 +72,12 @@ function buildSambungQuestions(
 
   const selectedPairs = shuffle(pairs, rng).slice(0, count);
   const uniquePool = Array.from(new Set(allAyahTexts));
+  const neededDistractors = Math.max(1, optionCount - 1);
 
   return selectedPairs.map((pair, idx) => {
     const promptAyah = pair.surah.ayahs[pair.promptIndex];
     const nextAyah = pair.surah.ayahs[pair.promptIndex + 1];
 
-    // Prefer distractors from same surah first, then rest of selected scope
     const sameSurahCandidates = pair.surah.ayahs
       .map((a) => a.text)
       .filter((t) => t !== nextAyah.text && t !== promptAyah.text);
@@ -86,13 +94,12 @@ function buildSambungQuestions(
       ...shuffle(Array.from(new Set(sameSurahCandidates)), rng),
       ...shuffle(otherCandidates, rng),
     ]) {
-      if (distractors.length >= 3) break;
+      if (distractors.length >= neededDistractors) break;
       if (!distractors.includes(candidate)) {
         distractors.push(candidate);
       }
     }
 
-    // If very short 3-ayah single surah, allow promptAyah only if fewer than 2 total options
     if (distractors.length === 0 && promptAyah.text !== nextAyah.text) {
       distractors.push(promptAyah.text);
     }
@@ -119,12 +126,81 @@ function buildSambungQuestions(
   });
 }
 
+function buildLengkapiKataQuestions(
+  surahs: SurahData[],
+  count: number,
+  blankOptionCount: number,
+  rng: () => number
+): GameQuestion[] {
+  const wordPool: string[] = [];
+  const candidates: Array<{
+    surah: SurahData;
+    ayahNumber: number;
+    words: string[];
+  }> = [];
+
+  for (const surah of surahs) {
+    for (const ayah of surah.ayahs) {
+      const words = ayah.text.trim().split(/\s+/).filter(Boolean);
+      for (const w of words) {
+        if (w.length >= 2) wordPool.push(w);
+      }
+      if (words.length >= 3) {
+        candidates.push({ surah, ayahNumber: ayah.numberInSurah, words });
+      }
+    }
+  }
+
+  const uniqueWordPool = Array.from(new Set(wordPool));
+  const selected = shuffle(candidates, rng).slice(0, count);
+  const neededDistractors = Math.max(3, blankOptionCount - 1);
+
+  return selected.map((item, idx) => {
+    const blankIndex = Math.floor(rng() * item.words.length);
+    const missingWord = item.words[blankIndex];
+    const maskedAyah = item.words
+      .map((w, i) => (i === blankIndex ? '........' : w))
+      .join(' ');
+
+    const distractors = shuffle(
+      uniqueWordPool.filter((w) => w !== missingWord),
+      rng
+    ).slice(0, neededDistractors);
+
+    const optionLabels = shuffle([missingWord, ...distractors], rng);
+    const options: GameOption[] = optionLabels.map((label, optIdx) => ({
+      id: `opt_kata_${idx}_${optIdx}`,
+      label,
+      isArabic: true,
+    }));
+
+    const surahName = canonicalSurahName(item.surah);
+    return {
+      id: `q_kata_${item.surah.number}_${item.ayahNumber}_${idx}`,
+      mode: 'lengkapi_kata',
+      surahNumber: item.surah.number,
+      surahName,
+      ayahNumber: item.ayahNumber,
+      promptArabic: maskedAyah,
+      promptHint: `Lengkapi kata yang hilang pada QS. ${surahName}: ${item.ayahNumber}`,
+      options,
+      correctAnswer: missingWord,
+      explanation: item.words.join(' '),
+    };
+  });
+}
+
 function buildSusunQuestions(
   surahs: SurahData[],
   count: number,
   rng: () => number
 ): GameQuestion[] {
-  const candidates: Array<{ surah: SurahData; ayahNumber: number; text: string; chunks: string[] }> = [];
+  const candidates: Array<{
+    surah: SurahData;
+    ayahNumber: number;
+    text: string;
+    chunks: string[];
+  }> = [];
 
   for (const surah of surahs) {
     for (const ayah of surah.ayahs) {
@@ -144,7 +220,6 @@ function buildSusunQuestions(
 
   return selected.map((item, idx) => {
     let scrambled = shuffle(item.chunks, rng);
-    // Ensure scrambled differs from correct order when possible
     if (
       item.chunks.length > 1 &&
       scrambled.every((c, i) => c === item.chunks[i])
@@ -171,9 +246,14 @@ function buildSusunQuestions(
 function buildTebakSuratQuestions(
   surahs: SurahData[],
   count: number,
+  optionCount: number,
   rng: () => number
 ): GameQuestion[] {
-  const candidates: Array<{ surah: SurahData; ayahNumber: number; text: string }> = [];
+  const candidates: Array<{
+    surah: SurahData;
+    ayahNumber: number;
+    text: string;
+  }> = [];
   for (const surah of surahs) {
     for (const ayah of surah.ayahs) {
       candidates.push({
@@ -186,26 +266,23 @@ function buildTebakSuratQuestions(
 
   const selected = shuffle(candidates, rng).slice(0, count);
   const scopeNames = Array.from(new Set(surahs.map((s) => canonicalSurahName(s))));
+  const neededDistractors = Math.max(2, optionCount - 1);
 
   return selected.map((item, idx) => {
     const surahName = canonicalSurahName(item.surah);
     const distractors: string[] = [];
 
-    // First prefer other surahs in the selected scope
     for (const name of shuffle(
       scopeNames.filter((n) => n !== surahName),
       rng
     )) {
-      if (distractors.length >= 3) break;
+      if (distractors.length >= neededDistractors) break;
       distractors.push(name);
     }
 
-    // Fill remaining choices with nearby surahs from SURAH_META
-    if (distractors.length < 3) {
+    if (distractors.length < neededDistractors) {
       const nearby = SURAH_META.filter(
-        (m) =>
-          m.nameLatin !== surahName &&
-          !distractors.includes(m.nameLatin)
+        (m) => m.nameLatin !== surahName && !distractors.includes(m.nameLatin)
       ).sort(
         (a, b) =>
           Math.abs(a.number - item.surah.number) -
@@ -213,7 +290,7 @@ function buildTebakSuratQuestions(
       );
 
       for (const m of nearby.slice(0, 12)) {
-        if (distractors.length >= 3) break;
+        if (distractors.length >= neededDistractors) break;
         distractors.push(m.nameLatin);
       }
     }
@@ -239,22 +316,133 @@ function buildTebakSuratQuestions(
   });
 }
 
+function buildTebakArtiQuestions(
+  surahs: SurahData[],
+  count: number,
+  optionCount: number,
+  rng: () => number
+): GameQuestion[] {
+  const candidates: Array<{
+    surah: SurahData;
+    ayahNumber: number;
+    text: string;
+    translation: string;
+  }> = [];
+
+  for (const surah of surahs) {
+    for (const ayah of surah.ayahs) {
+      if (ayah.translationId && ayah.translationId.trim().length > 0) {
+        candidates.push({
+          surah,
+          ayahNumber: ayah.numberInSurah,
+          text: ayah.text,
+          translation: ayah.translationId.trim(),
+        });
+      }
+    }
+  }
+
+  const allTranslations = Array.from(
+    new Set(candidates.map((c) => c.translation))
+  );
+  const selected = shuffle(candidates, rng).slice(0, count);
+  const neededDistractors = Math.max(2, optionCount - 1);
+
+  return selected.map((item, idx) => {
+    const distractors = shuffle(
+      allTranslations.filter((t) => t !== item.translation),
+      rng
+    ).slice(0, neededDistractors);
+
+    const optionLabels = shuffle([item.translation, ...distractors], rng);
+    const options: GameOption[] = optionLabels.map((label, optIdx) => ({
+      id: `opt_arti_${idx}_${optIdx}`,
+      label,
+      isArabic: false,
+    }));
+
+    const surahName = canonicalSurahName(item.surah);
+    return {
+      id: `q_arti_${item.surah.number}_${item.ayahNumber}_${idx}`,
+      mode: 'tebak_arti',
+      surahNumber: item.surah.number,
+      surahName,
+      ayahNumber: item.ayahNumber,
+      promptArabic: item.text,
+      promptHint: `Pilih arti yang tepat untuk QS. ${surahName}: ${item.ayahNumber}`,
+      options,
+      correctAnswer: item.translation,
+    };
+  });
+}
+
+function buildTebakTahsinQuestions(
+  count: number,
+  optionCount: number,
+  rng: () => number
+): GameQuestion[] {
+  const selected = shuffle(TAHSIN_QUESTION_BANK, rng).slice(0, count);
+  return selected.map((seed, idx) => {
+    const wrong = shuffle(
+      seed.options.filter((o) => o !== seed.correctAnswer),
+      rng
+    ).slice(0, Math.max(2, optionCount - 1));
+    const labels = shuffle([seed.correctAnswer, ...wrong], rng);
+    const options: GameOption[] = labels.map((label, optIdx) => ({
+      id: `opt_tahsin_${idx}_${optIdx}`,
+      label,
+      isArabic: false,
+    }));
+
+    return {
+      id: `q_tahsin_${seed.id}_${idx}`,
+      mode: 'tebak_tahsin',
+      surahNumber: 1,
+      surahName: 'Tahsin & Tajwid',
+      ayahNumber: 1,
+      promptArabic: seed.promptArabic,
+      promptHint: seed.promptHint,
+      explanation: seed.explanation,
+      options,
+      correctAnswer: seed.correctAnswer,
+    };
+  });
+}
+
 export function generateQuestions(params: {
   mode: GameMode;
   surahs: SurahData[];
   count: number;
+  ageMode?: AgeMode;
   rng?: () => number;
 }): GameQuestion[] {
-  const { mode, surahs, count, rng = Math.random } = params;
-  if (!surahs.length || count <= 0) return [];
+  const { mode, surahs, count, ageMode, rng = Math.random } = params;
+  if (count <= 0) return [];
+  const ageCfg = getAgeModeConfig(ageMode);
+
+  if (mode === 'tebak_tahsin') {
+    return buildTebakTahsinQuestions(count, ageCfg.optionCount, rng);
+  }
+  if (!surahs.length) return [];
 
   if (mode === 'sambung') {
-    return buildSambungQuestions(surahs, count, rng);
+    return buildSambungQuestions(surahs, count, ageCfg.optionCount, rng);
+  }
+  if (mode === 'lengkapi_kata') {
+    return buildLengkapiKataQuestions(
+      surahs,
+      count,
+      ageCfg.blankOptionCount,
+      rng
+    );
   }
   if (mode === 'susun') {
     return buildSusunQuestions(surahs, count, rng);
   }
-  return buildTebakSuratQuestions(surahs, count, rng);
+  if (mode === 'tebak_arti') {
+    return buildTebakArtiQuestions(surahs, count, ageCfg.optionCount, rng);
+  }
+  return buildTebakSuratQuestions(surahs, count, ageCfg.optionCount, rng);
 }
 
 export function checkAnswer(

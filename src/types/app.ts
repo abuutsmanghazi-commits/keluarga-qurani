@@ -1,14 +1,23 @@
 export type MemberRole = 'ayah' | 'ibu' | 'anak' | 'lainnya';
+export type AgeMode = 'bintang_kecil' | 'penjelajah' | 'hafiz_muda' | 'mutqin';
 export type ArabicFontSize = 'sm' | 'md' | 'lg';
 export type ReciterId = 'alafasy' | 'husary' | 'sudais';
 export type MurajaahQuality = 'mutqin' | 'lancar' | 'ulang';
-export type GameMode = 'sambung' | 'susun' | 'tebak_surat';
-export type NavTab = 'beranda' | 'game' | 'mutabaah' | 'doa';
+export type GameMode =
+  | 'sambung'
+  | 'lengkapi_kata'
+  | 'susun'
+  | 'tebak_surat'
+  | 'tebak_arti'
+  | 'tebak_tahsin';
+export type NavTab = 'beranda' | 'game' | 'belajar' | 'mutabaah' | 'doa';
 export type PrayerSlot = 'subuh' | 'dzuhur' | 'ashar' | 'maghrib' | 'isya';
+export type PrayerSkyPhase = 'subuh' | 'dzuhur' | 'ashar' | 'maghrib' | 'isya';
 
 export interface Ayah {
   numberInSurah: number;
   text: string;
+  translationId?: string;
 }
 
 export interface SurahMeta {
@@ -64,6 +73,7 @@ export interface GameSessionResult {
   scopeLabel: string;
   score: number;
   total: number;
+  starsEarned?: number;
   ramadanDay: number;
   missedSurahNumbers: number[];
   playedAt: string;
@@ -73,9 +83,13 @@ export interface FamilyMember {
   id: string;
   name: string;
   role: MemberRole;
+  ageMode?: AgeMode;
   avatarColor: string;
-  khatamTarget: number; // 1, 2, 3, etc.
+  khatamTarget: number;
   customPagesPerDay?: number;
+  stars?: number;
+  learnedHijaiyah?: string[];
+  adabCompleted?: boolean;
   mutabaahByDay: Record<number, DailyMutabaah>;
   murajaahLogs: MurajaahLog[];
   gameHistory: GameSessionResult[];
@@ -88,12 +102,15 @@ export interface AppState {
   city: string;
   arabicFontSize: ArabicFontSize;
   reciterId?: ReciterId;
+  playtimeLimitMinutes?: number;
+  autoPlayAudio?: boolean;
   members: FamilyMember[];
 }
 
 export interface PrayerTimings {
   Imsak: string;
   Fajr: string;
+  Sunrise?: string;
   Dhuhr: string;
   Asr: string;
   Maghrib: string;
@@ -114,6 +131,8 @@ export interface GameQuestion {
   ayahNumber: number;
   promptArabic: string;
   promptHint?: string;
+  promptTranslation?: string;
+  explanation?: string;
   options?: GameOption[];
   correctAnswer: string;
   chunks?: string[];

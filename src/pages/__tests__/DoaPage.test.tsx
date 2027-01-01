@@ -14,7 +14,7 @@ describe('DoaPage', () => {
     expect(screen.getByText(/doa berbuka puasa \(shahih\)/i)).toBeInTheDocument();
 
     // Filter to Lailatul Qadar
-    fireEvent.click(screen.getByRole('button', { name: /^lailatul qadar$/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /^lailatul qadar$/i }));
     expect(screen.getByText(/doa malam lailatul qadar/i)).toBeInTheDocument();
 
     // Increment tasbih counter on Lailatul Qadar dua (target 33)

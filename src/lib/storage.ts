@@ -12,15 +12,24 @@ import { clampRamadanDay } from './ramadan-math';
 export const STORAGE_KEY = 'keluarga_qurani_v1';
 
 export const AVATAR_PALETTE = [
+  '#2563EB',
+  '#FFA200',
+  '#EC4899',
+  '#22C55E',
+  '#8B5CF6',
   '#145346',
-  '#B8862B',
-  '#1B7A56',
-  '#2B6CB0',
-  '#8B4513',
-  '#6B46C1',
 ];
 
 const VALID_ROLES: MemberRole[] = ['ayah', 'ibu', 'anak', 'lainnya'];
+const VALID_AGE_MODES = ['bintang_kecil', 'penjelajah', 'hafiz_muda', 'mutqin'] as const;
+const VALID_GAME_MODES = [
+  'sambung',
+  'lengkapi_kata',
+  'susun',
+  'tebak_surat',
+  'tebak_arti',
+  'tebak_tahsin',
+] as const;
 const VALID_FONT_SIZES: ArabicFontSize[] = ['sm', 'md', 'lg'];
 const CHECKLIST_KEYS: Array<keyof DailyChecklist> = [
   'puasa',
@@ -76,8 +85,12 @@ export function createInitialState(): AppState {
     id: 'member_ayah_default',
     name: 'Ayah',
     role: 'ayah',
-    avatarColor: '#145346',
+    ageMode: 'penjelajah',
+    avatarColor: '#2563EB',
     khatamTarget: 1,
+    stars: 0,
+    learnedHijaiyah: [],
+    adabCompleted: false,
     mutabaahByDay: {},
     murajaahLogs: [],
     gameHistory: [],
@@ -90,6 +103,8 @@ export function createInitialState(): AppState {
     city: 'Jakarta',
     arabicFontSize: 'md',
     reciterId: DEFAULT_RECITER_ID,
+    playtimeLimitMinutes: 0,
+    autoPlayAudio: false,
     members: [defaultMember],
   };
 }
@@ -99,6 +114,7 @@ export function addFamilyMember(
   input: {
     name: string;
     role: MemberRole;
+    ageMode?: FamilyMember['ageMode'];
     avatarColor: string;
     khatamTarget: number;
     customPagesPerDay?: number;
@@ -112,11 +128,17 @@ export function addFamilyMember(
     id: makeId('member'),
     name: trimmed,
     role: input.role,
+    ageMode:
+      input.ageMode ??
+      (input.role === 'anak' ? 'penjelajah' : 'mutqin'),
     avatarColor:
       input.avatarColor ||
       AVATAR_PALETTE[state.members.length % AVATAR_PALETTE.length],
     khatamTarget: Math.max(1, Math.min(10, Math.round(input.khatamTarget) || 1)),
     customPagesPerDay: input.customPagesPerDay,
+    stars: 0,
+    learnedHijaiyah: [],
+    adabCompleted: false,
     mutabaahByDay: {},
     murajaahLogs: [],
     gameHistory: [],
@@ -205,9 +227,7 @@ function isValidGameSession(session: unknown): boolean {
   if (!isPlainObject(session)) return false;
   return (
     typeof session.id === 'string' &&
-    (session.mode === 'sambung' ||
-      session.mode === 'susun' ||
-      session.mode === 'tebak_surat') &&
+    VALID_GAME_MODES.includes(session.mode as (typeof VALID_GAME_MODES)[number]) &&
     typeof session.scopeLabel === 'string' &&
     typeof session.score === 'number' &&
     Number.isFinite(session.score) &&
@@ -342,7 +362,26 @@ export function parseAndValidateBackup(
     reciterId: isValidReciterId(parsed.reciterId)
       ? parsed.reciterId
       : DEFAULT_RECITER_ID,
-    members,
+    playtimeLimitMinutes:
+      typeof parsed.playtimeLimitMinutes === 'number' &&
+      Number.isFinite(parsed.playtimeLimitMinutes) &&
+      parsed.playtimeLimitMinutes >= 0
+        ? Math.round(parsed.playtimeLimitMinutes)
+        : 0,
+    autoPlayAudio: Boolean(parsed.autoPlayAudio),
+    members: members.map((m) => ({
+      ...m,
+      ageMode: VALID_AGE_MODES.includes(
+        m.ageMode as (typeof VALID_AGE_MODES)[number]
+      )
+        ? m.ageMode
+        : 'penjelajah',
+      stars: typeof m.stars === 'number' && Number.isFinite(m.stars) ? m.stars : 0,
+      learnedHijaiyah: Array.isArray(m.learnedHijaiyah)
+        ? m.learnedHijaiyah.filter((id): id is string => typeof id === 'string')
+        : [],
+      adabCompleted: Boolean(m.adabCompleted),
+    })),
   };
 
   return { ok: true, state: normalized };

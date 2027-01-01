@@ -1,5 +1,5 @@
 import { getFallbackTimingsForCity } from '../data/indonesia-cities';
-import type { PrayerTimings } from '../types/app';
+import type { PrayerSkyPhase, PrayerTimings } from '../types/app';
 
 const PRAYER_CACHE_PREFIX = 'keluarga_qurani_prayer_v1_';
 const FETCH_TIMEOUT_MS = 8000;
@@ -10,6 +10,13 @@ function cleanTime(raw: string): string {
   if (!match) return '00:00';
   const [h, m] = match[1].split(':');
   return `${h.padStart(2, '0')}:${m.padStart(2, '0')}`;
+}
+
+function estimateSunriseFromFajr(fajr: string): string {
+  const mins = parseMinutes(fajr) + 75;
+  const h = String(Math.floor(mins / 60) % 24).padStart(2, '0');
+  const m = String(mins % 60).padStart(2, '0');
+  return `${h}:${m}`;
 }
 
 function isValidPrayerTimings(candidate: unknown): candidate is PrayerTimings {
@@ -74,7 +81,13 @@ export async function fetchPrayerTimings(
     if (cached) {
       const parsed: unknown = JSON.parse(cached);
       if (isValidPrayerTimings(parsed)) {
-        return { timings: parsed, source: 'cache' };
+        return {
+          timings: {
+            ...parsed,
+            Sunrise: parsed.Sunrise ?? estimateSunriseFromFajr(parsed.Fajr),
+          },
+          source: 'cache',
+        };
       }
     }
   } catch {
@@ -82,7 +95,6 @@ export async function fetchPrayerTimings(
   }
 
   try {
-    // Method 20 = KEMENAG Indonesia
     const url = `https://api.aladhan.com/v1/timingsByCity/${formatAladhanDate(date)}?city=${encodeURIComponent(safeCity)}&country=Indonesia&method=20`;
     const res = await fetchWithTimeout(url, fetchFn);
     if (!res.ok) {
@@ -106,9 +118,11 @@ export async function fetchPrayerTimings(
       throw new Error('Invalid timings payload');
     }
 
+    const fajr = cleanTime(t.Fajr);
     const timings: PrayerTimings = {
       Imsak: cleanTime(t.Imsak),
-      Fajr: cleanTime(t.Fajr),
+      Fajr: fajr,
+      Sunrise: t.Sunrise ? cleanTime(t.Sunrise) : estimateSunriseFromFajr(fajr),
       Dhuhr: cleanTime(t.Dhuhr),
       Asr: cleanTime(t.Asr),
       Maghrib: cleanTime(t.Maghrib),
@@ -143,6 +157,10 @@ function formatHMS(totalSeconds: number): string {
   const mins = Math.floor((safe % 3600) / 60);
   const secs = safe % 60;
   return [hours, mins, secs].map((n) => String(n).padStart(2, '0')).join(':');
+}
+
+function formatSpacedHMS(totalSeconds: number): string {
+  return formatHMS(totalSeconds).replace(/:/g, ' : ');
 }
 
 export interface RamadanMilestone {
@@ -196,7 +214,6 @@ export function getNextRamadanMilestone(
     };
   }
 
-  // After Maghrib: roll cleanly across midnight to tomorrow's Imsak
   const secondsInDay = 24 * 3600;
   const remaining = secondsInDay - nowSeconds + imsakSec;
   return {
@@ -205,5 +222,108 @@ export function getNextRamadanMilestone(
     targetTime: timings.Imsak,
     remainingSeconds: remaining,
     formatted: formatHMS(remaining),
+  };
+}
+
+export interface SalaamPrayerState {
+  phase: PrayerSkyPhase;
+  phaseTitle: string;
+  subtitle: string;
+  countdownSpaced: string;
+  remainingSeconds: number;
+  nextPrayerLabel: string;
+  nextPrayerTime: string;
+}
+
+export function getSalaamPrayerPhase(
+  timings: PrayerTimings,
+  now: Date
+): SalaamPrayerState {
+  const nowSec = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+  const fajrSec = parseMinutes(timings.Fajr) * 60;
+  const sunriseStr = timings.Sunrise ?? estimateSunriseFromFajr(timings.Fajr);
+  const sunriseSec = parseMinutes(sunriseStr) * 60;
+  const dhuhrSec = parseMinutes(timings.Dhuhr) * 60;
+  const asrSec = parseMinutes(timings.Asr) * 60;
+  const maghribSec = parseMinutes(timings.Maghrib) * 60;
+  const ishaSec = parseMinutes(timings.Isha) * 60;
+  const daySec = 24 * 3600;
+
+  if (nowSec >= fajrSec && nowSec < sunriseSec) {
+    const rem = sunriseSec - nowSec;
+    return {
+      phase: 'subuh',
+      phaseTitle: 'Subuh',
+      subtitle: 'Menjelang Syuruq',
+      countdownSpaced: formatSpacedHMS(rem),
+      remainingSeconds: rem,
+      nextPrayerLabel: 'Syuruq',
+      nextPrayerTime: sunriseStr,
+    };
+  }
+
+  if (nowSec >= sunriseSec && nowSec < dhuhrSec) {
+    const rem = dhuhrSec - nowSec;
+    return {
+      phase: 'dzuhur',
+      phaseTitle: 'Menuju Sholat Dzuhur',
+      subtitle: 'Waktu Dhuha & Persiapan Dzuhur',
+      countdownSpaced: formatSpacedHMS(rem),
+      remainingSeconds: rem,
+      nextPrayerLabel: 'Dzuhur',
+      nextPrayerTime: timings.Dhuhr,
+    };
+  }
+
+  if (nowSec >= dhuhrSec && nowSec < asrSec) {
+    const rem = asrSec - nowSec;
+    return {
+      phase: 'dzuhur',
+      phaseTitle: 'Dzuhur',
+      subtitle: 'Menjelang Sholat Ashar',
+      countdownSpaced: formatSpacedHMS(rem),
+      remainingSeconds: rem,
+      nextPrayerLabel: 'Ashar',
+      nextPrayerTime: timings.Asr,
+    };
+  }
+
+  if (nowSec >= asrSec && nowSec < maghribSec) {
+    const rem = maghribSec - nowSec;
+    return {
+      phase: 'ashar',
+      phaseTitle: 'Ashar',
+      subtitle: 'Menjelang Maghrib (Buka Puasa)',
+      countdownSpaced: formatSpacedHMS(rem),
+      remainingSeconds: rem,
+      nextPrayerLabel: 'Maghrib',
+      nextPrayerTime: timings.Maghrib,
+    };
+  }
+
+  if (nowSec >= maghribSec && nowSec < ishaSec) {
+    const rem = ishaSec - nowSec;
+    return {
+      phase: 'maghrib',
+      phaseTitle: 'Maghrib',
+      subtitle: 'Menjelang Sholat Isya',
+      countdownSpaced: formatSpacedHMS(rem),
+      remainingSeconds: rem,
+      nextPrayerLabel: 'Isya',
+      nextPrayerTime: timings.Isha,
+    };
+  }
+
+  // Isya (evening after Isha OR late night before Fajr)
+  const rem =
+    nowSec >= ishaSec ? daySec - nowSec + fajrSec : fajrSec - nowSec;
+  return {
+    phase: 'isya',
+    phaseTitle: 'Isya',
+    subtitle: nowSec >= ishaSec ? 'Menjelang Subuh Esok Hari' : 'Menjelang Sholat Subuh',
+    countdownSpaced: formatSpacedHMS(rem),
+    remainingSeconds: rem,
+    nextPrayerLabel: 'Subuh',
+    nextPrayerTime: timings.Fajr,
   };
 }

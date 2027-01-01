@@ -1,19 +1,28 @@
 @import "tailwindcss";
 
 :root {
-  --bg-canvas: #F6F8F5;
+  --bg-canvas: #F0F6FF;
+  --bg-cream: #FFF7E6;
   --bg-surface: #FFFFFF;
-  --bg-elevated: #EDF3EE;
-  --border-subtle: #DCE4DC;
-  --brand-primary: #145346;
-  --brand-primary-hover: #0F4036;
-  --brand-accent: #B8862B;
-  --brand-accent-soft: #FBF4E4;
-  --ink-primary: #132520;
-  --ink-muted: #526860;
-  --status-mutqin: #1B7A56;
-  --status-lancar: #B8862B;
-  --status-ulang: #B84233;
+  --bg-elevated: #E6F0FF;
+  --border-line: #DAE6FC;
+  --border-strong: #C7DAFA;
+  --brand-primary: #2563EB;
+  --brand-primary-deep: #1842B4;
+  --brand-primary-soft: #DBEAFE;
+  --brand-cta: #FFA200;
+  --brand-cta-lip: #C27A00;
+  --brand-sun: #F59E0B;
+  --brand-sun-soft: #FEF4C7;
+  --brand-pink: #EC4899;
+  --brand-pink-soft: #FCE7F3;
+  --brand-leaf: #22C55E;
+  --brand-leaf-soft: #DCFCE7;
+  --ink-primary: #0F172A;
+  --ink-muted: #475569;
+  --status-mutqin: #22C55E;
+  --status-lancar: #2563EB;
+  --status-ulang: #F59E0B;
 }
 
 * {
@@ -26,12 +35,83 @@ body {
   padding: 0;
   background-color: var(--bg-canvas);
   color: var(--ink-primary);
-  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  font-family: 'Nunito', system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
+.font-display,
 .font-editorial {
-  font-family: 'Lora', Georgia, serif;
+  font-family: 'Baloo 2', 'Nunito', system-ui, sans-serif;
+  letter-spacing: -0.01em;
+}
+
+.clay-card {
+  background: #FFFFFF;
+  border: 3px solid var(--border-line);
+  border-radius: 28px;
+  box-shadow:
+    0 6px 0 var(--border-strong),
+    0 16px 28px rgba(37, 99, 235, 0.08),
+    inset 0 -3px 0 rgba(37, 99, 235, 0.04);
+}
+
+.clay-card-warm {
+  background: #FFF7E6;
+  border: 3px solid #F6DFB0;
+  border-radius: 28px;
+  box-shadow:
+    0 6px 0 #F1CF8D,
+    0 14px 24px rgba(245, 158, 11, 0.12);
+}
+
+.clay-btn-cta {
+  background: #FFA200;
+  color: #2B1A00;
+  border: 3px solid rgba(0, 0, 0, 0.05);
+  border-radius: 9999px;
+  box-shadow:
+    0 5px 0 #C27A00,
+    0 12px 22px rgba(255, 162, 0, 0.32);
+  font-family: 'Baloo 2', 'Nunito', sans-serif;
+  font-weight: 700;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.clay-btn-cta:hover {
+  background: #FFAE1A;
+}
+
+.clay-btn-cta:active {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 #C27A00;
+}
+
+.clay-btn-primary {
+  background: #2563EB;
+  color: #FFFFFF;
+  border: 3px solid rgba(255, 255, 255, 0.14);
+  border-radius: 9999px;
+  box-shadow:
+    0 5px 0 #1842B4,
+    0 12px 20px rgba(37, 99, 235, 0.25);
+  font-family: 'Baloo 2', 'Nunito', sans-serif;
+  font-weight: 700;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.clay-btn-primary:hover {
+  background: #1D4ED8;
+}
+
+.clay-btn-primary:active {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 #1842B4;
+}
+
+.zk-mark {
+  background: linear-gradient(transparent 58%, #FDE68A 0);
+  padding: 0 4px;
+  border-radius: 4px;
 }
 
 .arabic-text {
@@ -53,6 +133,22 @@ body {
 
 .arabic-size-lg {
   font-size: 2.1rem;
+}
+
+@media print {
+  header,
+  nav,
+  button {
+    display: none !important;
+  }
+  body {
+    background: #FFFFFF !important;
+  }
+  .clay-card,
+  .clay-card-warm {
+    box-shadow: none !important;
+    border-width: 1px !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
