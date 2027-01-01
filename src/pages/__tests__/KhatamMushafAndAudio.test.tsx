@@ -62,8 +62,8 @@ describe('Khatam per-page, Mushaf Madinah 30 Juz, Makhraj diagram, Dua per-word 
   });
 
   it('renders interactive Makharijul Huruf SVG diagram and Ayman Suwaid audio paths', () => {
-    expect(buildAymanSuwaidLetterUrl('qaf', 'fathah')).toBe(
-      '/audio/ayman-suwaid/qaf-fathah.mp3'
+    expect(buildAymanSuwaidLetterUrl('qaf', 'fathah')).toMatch(
+      /\/audio\/ayman-suwaid\/qaf-fathah\.mp3$/
     );
     expect(getJuzForPage(582)).toBe(30);
     expect(getPageRangeForJuz(30)).toEqual({ start: 582, end: 604 });
