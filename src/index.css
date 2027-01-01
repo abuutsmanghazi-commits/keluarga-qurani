@@ -1,0 +1,66 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #F6F8F5;
+  --bg-surface: #FFFFFF;
+  --bg-elevated: #EDF3EE;
+  --border-subtle: #DCE4DC;
+  --brand-primary: #145346;
+  --brand-primary-hover: #0F4036;
+  --brand-accent: #B8862B;
+  --brand-accent-soft: #FBF4E4;
+  --ink-primary: #132520;
+  --ink-muted: #526860;
+  --status-mutqin: #1B7A56;
+  --status-lancar: #B8862B;
+  --status-ulang: #B84233;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-editorial {
+  font-family: 'Lora', Georgia, serif;
+}
+
+.arabic-text {
+  font-family: 'Amiri Quran', 'Scheherazade New', 'Amiri', 'Traditional Arabic', serif;
+  direction: rtl;
+  unicode-bidi: isolate;
+  line-height: 2.25;
+  letter-spacing: 0;
+  font-feature-settings: "liga" 1, "calt" 1;
+}
+
+.arabic-size-sm {
+  font-size: 1.35rem;
+}
+
+.arabic-size-md {
+  font-size: 1.7rem;
+}
+
+.arabic-size-lg {
+  font-size: 2.1rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

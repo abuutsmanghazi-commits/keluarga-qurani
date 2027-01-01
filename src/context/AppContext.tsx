@@ -1,0 +1,298 @@
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  addFamilyMember,
+  createEmptyDailyMutabaah,
+  deleteFamilyMember,
+  exportBackupJson,
+  loadAppState,
+  parseAndValidateBackup,
+  saveAppState,
+} from '../lib/storage';
+import { calculateKhatamPlan, clampRamadanDay } from '../lib/ramadan-math';
+import type {
+  AppState,
+  ArabicFontSize,
+  DailyChecklist,
+  FamilyMember,
+  GameSessionResult,
+  MemberRole,
+  MurajaahQuality,
+  PrayerSlot,
+} from '../types/app';
+
+interface AppContextValue {
+  state: AppState;
+  activeMember: FamilyMember;
+  arabicSizeClass: string;
+  selectMember: (memberId: string) => void;
+  createMember: (input: {
+    name: string;
+    role: MemberRole;
+    avatarColor: string;
+    khatamTarget: number;
+    customPagesPerDay?: number;
+  }) => void;
+  removeMember: (memberId: string) => string | undefined;
+  updateMemberKhatam: (khatamTarget: number, customPagesPerDay?: number) => void;
+  setRamadanDay: (day: number) => void;
+  setCity: (city: string) => void;
+  setArabicFontSize: (size: ArabicFontSize) => void;
+  toggleChecklistItem: (day: number, key: keyof DailyChecklist) => void;
+  toggleKhatamPrayer: (day: number, slot: PrayerSlot) => void;
+  setDailyPagesRead: (day: number, pages: number) => void;
+  addMurajaahLog: (input: {
+    surahNumber: number;
+    surahName: string;
+    pages: number;
+    quality: MurajaahQuality;
+    note: string;
+    ramadanDay?: number;
+  }) => void;
+  updateMurajaahQuality: (logId: string, quality: MurajaahQuality) => void;
+  recordGameSession: (session: Omit<GameSessionResult, 'id' | 'playedAt'>) => void;
+  getBackupString: () => string;
+  restoreBackupString: (raw: string) => { ok: true } | { ok: false; error: string };
+}
+
+const AppContext = createContext<AppContextValue | null>(null);
+
+export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [state, setState] = useState<AppState>(() => loadAppState());
+
+  useEffect(() => {
+    saveAppState(state);
+  }, [state]);
+
+  const activeMember = useMemo(() => {
+    return (
+      state.members.find((m) => m.id === state.activeMemberId) ?? state.members[0]
+    );
+  }, [state.members, state.activeMemberId]);
+
+  const arabicSizeClass =
+    state.arabicFontSize === 'sm'
+      ? 'arabic-size-sm'
+      : state.arabicFontSize === 'lg'
+        ? 'arabic-size-lg'
+        : 'arabic-size-md';
+
+  const updateActiveMember = (updater: (member: FamilyMember) => FamilyMember) => {
+    setState((prev) => ({
+      ...prev,
+      members: prev.members.map((m) =>
+        m.id === prev.activeMemberId ? updater(m) : m
+      ),
+    }));
+  };
+
+  const value: AppContextValue = {
+    state,
+    activeMember,
+    arabicSizeClass,
+
+    selectMember(memberId) {
+      setState((prev) =>
+        prev.members.some((m) => m.id === memberId)
+          ? { ...prev, activeMemberId: memberId }
+          : prev
+      );
+    },
+
+    createMember(input) {
+      setState((prev) => addFamilyMember(prev, input));
+    },
+
+    removeMember(memberId) {
+      let errorMsg: string | undefined;
+      setState((prev) => {
+        const res = deleteFamilyMember(prev, memberId);
+        errorMsg = res.error;
+        return res.state;
+      });
+      return errorMsg;
+    },
+
+    updateMemberKhatam(khatamTarget, customPagesPerDay) {
+      updateActiveMember((member) => ({
+        ...member,
+        khatamTarget: Math.max(1, Math.min(10, Math.round(khatamTarget) || 1)),
+        customPagesPerDay:
+          customPagesPerDay && customPagesPerDay > 0
+            ? Math.round(customPagesPerDay)
+            : undefined,
+      }));
+    },
+
+    setRamadanDay(day) {
+      setState((prev) => ({ ...prev, ramadanDay: clampRamadanDay(day) }));
+    },
+
+    setCity(city) {
+      const cleaned = city.trim();
+      if (!cleaned) return;
+      setState((prev) => ({ ...prev, city: cleaned }));
+    },
+
+    setArabicFontSize(size) {
+      setState((prev) => ({ ...prev, arabicFontSize: size }));
+    },
+
+    toggleChecklistItem(day, key) {
+      const d = clampRamadanDay(day);
+      updateActiveMember((member) => {
+        const current = member.mutabaahByDay[d] ?? createEmptyDailyMutabaah(d);
+        return {
+          ...member,
+          mutabaahByDay: {
+            ...member.mutabaahByDay,
+            [d]: {
+              ...current,
+              checklist: {
+                ...current.checklist,
+                [key]: !current.checklist[key],
+              },
+              updatedAt: new Date().toISOString(),
+            },
+          },
+        };
+      });
+    },
+
+    toggleKhatamPrayer(day, slot) {
+      const d = clampRamadanDay(day);
+      updateActiveMember((member) => {
+        const current = member.mutabaahByDay[d] ?? createEmptyDailyMutabaah(d);
+        const nextChecked = !current.khatamPrayers[slot];
+        const nextPrayers = {
+          ...current.khatamPrayers,
+          [slot]: nextChecked,
+        };
+        const plan = calculateKhatamPlan(
+          member.khatamTarget,
+          member.customPagesPerDay
+        );
+        const checkedSlots = Object.values(nextPrayers).filter(Boolean).length;
+        const computedPages = checkedSlots * plan.pagesPerPrayer;
+
+        return {
+          ...member,
+          mutabaahByDay: {
+            ...member.mutabaahByDay,
+            [d]: {
+              ...current,
+              khatamPrayers: nextPrayers,
+              pagesRead: computedPages,
+              checklist: {
+                ...current.checklist,
+                tilawah: checkedSlots > 0 ? true : current.checklist.tilawah,
+              },
+              updatedAt: new Date().toISOString(),
+            },
+          },
+        };
+      });
+    },
+
+    setDailyPagesRead(day, pages) {
+      const d = clampRamadanDay(day);
+      const safePages = Math.max(0, Math.min(200, Math.round(pages) || 0));
+      updateActiveMember((member) => {
+        const current = member.mutabaahByDay[d] ?? createEmptyDailyMutabaah(d);
+        return {
+          ...member,
+          mutabaahByDay: {
+            ...member.mutabaahByDay,
+            [d]: {
+              ...current,
+              pagesRead: safePages,
+              checklist: {
+                ...current.checklist,
+                tilawah: safePages > 0 ? true : current.checklist.tilawah,
+              },
+              updatedAt: new Date().toISOString(),
+            },
+          },
+        };
+      });
+    },
+
+    addMurajaahLog(input) {
+      const d = clampRamadanDay(input.ramadanDay ?? state.ramadanDay);
+      updateActiveMember((member) => {
+        const newLog = {
+          id: `log_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+          ramadanDay: d,
+          surahNumber: input.surahNumber,
+          surahName: input.surahName,
+          pages: Math.max(0, input.pages),
+          quality: input.quality,
+          note: input.note.trim(),
+          createdAt: new Date().toISOString(),
+        };
+        const current = member.mutabaahByDay[d] ?? createEmptyDailyMutabaah(d);
+        return {
+          ...member,
+          murajaahLogs: [newLog, ...member.murajaahLogs],
+          mutabaahByDay: {
+            ...member.mutabaahByDay,
+            [d]: {
+              ...current,
+              pagesRead: current.pagesRead + Math.max(0, Math.round(input.pages)),
+              checklist: {
+                ...current.checklist,
+                tilawah: true,
+              },
+              updatedAt: new Date().toISOString(),
+            },
+          },
+        };
+      });
+    },
+
+    updateMurajaahQuality(logId, quality) {
+      updateActiveMember((member) => ({
+        ...member,
+        murajaahLogs: member.murajaahLogs.map((l) =>
+          l.id === logId ? { ...l, quality } : l
+        ),
+      }));
+    },
+
+    recordGameSession(session) {
+      updateActiveMember((member) => ({
+        ...member,
+        gameHistory: [
+          {
+            ...session,
+            id: `game_${Date.now().toString(36)}`,
+            playedAt: new Date().toISOString(),
+          },
+          ...member.gameHistory.slice(0, 49),
+        ],
+      }));
+    },
+
+    getBackupString() {
+      return exportBackupJson(state);
+    },
+
+    restoreBackupString(raw) {
+      const parsed = parseAndValidateBackup(raw);
+      if (!parsed.ok) {
+        return { ok: false, error: parsed.error };
+      }
+      setState(parsed.state);
+      return { ok: true };
+    },
+  };
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+};
+
+export function useApp(): AppContextValue {
+  const ctx = useContext(AppContext);
+  if (!ctx) {
+    throw new Error('useApp must be used inside AppProvider');
+  }
+  return ctx;
+}
