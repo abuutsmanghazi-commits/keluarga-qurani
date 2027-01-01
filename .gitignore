@@ -3,5 +3,6 @@ dist
 .netlify
 .npm-cache
 .superpowers
+*.tsbuildinfo
 .DS_Store
 .env
