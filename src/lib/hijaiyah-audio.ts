@@ -11,8 +11,9 @@ export function buildAymanSuwaidLetterUrl(
   letterId: string,
   harakat: HarakatType = 'isolated'
 ): string {
+  const base = import.meta.env.BASE_URL ?? '/';
   const suffix = harakat === 'isolated' ? '' : `-${harakat}`;
-  return `/audio/ayman-suwaid/${letterId}${suffix}.mp3`;
+  return `${base}audio/ayman-suwaid/${letterId}${suffix}.mp3`;
 }
 
 export function pickAdultArabicVoice(): SpeechSynthesisVoice | null {

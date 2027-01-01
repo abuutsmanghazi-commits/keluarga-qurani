@@ -86,8 +86,9 @@ export async function playFullDuaRecitation(params: {
   params.onStateChange(true);
 
   // 1. If the dua is directly a Quranic verse, play authentic human reciter audio from EveryAyah!
+  const base = import.meta.env.BASE_URL ?? '/';
   const candidateUrls: string[] = [];
-  candidateUrls.push(`/audio/doa/${params.duaId}.mp3`);
+  candidateUrls.push(`${base}audio/doa/${params.duaId}.mp3`);
   if (params.quranRef) {
     candidateUrls.push(
       buildAyahAudioUrl(
