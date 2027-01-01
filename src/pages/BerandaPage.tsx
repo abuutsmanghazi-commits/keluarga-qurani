@@ -22,6 +22,11 @@ import {
   getFallbackTimingsForCity,
 } from '../data/indonesia-cities';
 import {
+  DEFAULT_HIJRI_YEAR,
+  DEFAULT_MASEHI_YEAR,
+  getMonthsForSystem,
+} from '../lib/calendar-months';
+import {
   fetchPrayerTimings,
   getSalaamPrayerPhase,
 } from '../lib/prayer-service';
@@ -122,6 +127,14 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({ onNavigate }) => {
   const {
     state,
     activeMember,
+    calendarSystem,
+    selectedMonth,
+    selectedYear,
+    activeMonthKey,
+    activeMonthLabel,
+    daysInActiveMonth,
+    isRamadanActive,
+    setCalendarMonth,
     setCity,
     setRamadanDay,
     toggleKhatamPrayer,
@@ -165,11 +178,13 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({ onNavigate }) => {
     () =>
       calculateKhatamPlan(
         activeMember.khatamTarget,
-        activeMember.customPagesPerDay
+        activeMember.customPagesPerDay,
+        daysInActiveMonth
       ),
-    [activeMember.khatamTarget, activeMember.customPagesPerDay]
+    [activeMember.khatamTarget, activeMember.customPagesPerDay, daysInActiveMonth]
   );
 
+  const monthOptions = getMonthsForSystem(calendarSystem);
   const todayEntry = activeMember.mutabaahByDay[state.ramadanDay];
   const completedJuz = getCompletedJuzCount(activeMember);
   const currentJuz = getCurrentJuzForMember(activeMember, state.ramadanDay);
@@ -177,16 +192,29 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({ onNavigate }) => {
     activeMember.mutabaahByDay,
     state.ramadanDay
   );
+  const scopedMembers = useMemo(
+    () =>
+      state.members.map((m) => ({
+        ...m,
+        completedPages:
+          m.khatamPagesByMonth?.[activeMonthKey] ??
+          (activeMonthKey === 'hijri-1448-09' ? m.completedPages ?? [] : []),
+        mutabaahByDay:
+          m.mutabaahByMonth?.[activeMonthKey] ??
+          (activeMonthKey === 'hijri-1448-09' ? m.mutabaahByDay : {}),
+      })),
+    [state.members, activeMonthKey]
+  );
   const familySummary = useMemo(
-    () => buildFamilyTodaySummary(state.members, state.ramadanDay),
-    [state.members, state.ramadanDay]
+    () => buildFamilyTodaySummary(scopedMembers, state.ramadanDay),
+    [scopedMembers, state.ramadanDay]
   );
   const stickers = useMemo(
     () => getUnlockedStickers(activeMember),
     [activeMember]
   );
 
-  const isLastTenNights = state.ramadanDay >= 21;
+  const isLastTenNights = isRamadanActive && state.ramadanDay >= 21;
   const pagesToday = todayEntry?.pagesRead ?? 0;
   const targetTotalJuz = Math.max(30, activeMember.khatamTarget * 30);
   const khatamProgressPct = Math.min(
@@ -418,25 +446,89 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({ onNavigate }) => {
             <div className="flex items-center gap-2.5 rounded-2xl border border-[#E2E8F0] bg-white px-4 py-3 shadow-xs">
               <Calendar className="h-5 w-5 shrink-0 text-[#18977D]" />
               <div className="flex-1">
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="mb-1 flex flex-wrap items-center justify-between gap-1">
+                  <span className="text-[11px] font-bold text-[#64748B]">
+                    Bulan Target Khatam ({formatIndonesianDate(now)})
+                  </span>
+                  <div className="inline-flex rounded-full bg-[#F0F6FF] p-0.5 text-[10px] font-extrabold">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCalendarMonth(
+                          'hijri',
+                          calendarSystem === 'hijri' ? selectedMonth : 9,
+                          DEFAULT_HIJRI_YEAR
+                        )
+                      }
+                      className={`rounded-full px-2 py-0.5 ${
+                        calendarSystem === 'hijri'
+                          ? 'bg-[#2563EB] text-white'
+                          : 'text-[#475569]'
+                      }`}
+                    >
+                      Hijriyah
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCalendarMonth(
+                          'masehi',
+                          calendarSystem === 'masehi'
+                            ? selectedMonth
+                            : new Date().getMonth() + 1,
+                          DEFAULT_MASEHI_YEAR
+                        )
+                      }
+                      className={`rounded-full px-2 py-0.5 ${
+                        calendarSystem === 'masehi'
+                          ? 'bg-[#2563EB] text-white'
+                          : 'text-[#475569]'
+                      }`}
+                    >
+                      Masehi
+                    </button>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
                   <label htmlFor="beranda-ramadan-day" className="sr-only">
-                    Pilih hari Ramadan
+                    Pilih hari bulan aktif
                   </label>
                   <select
                     id="beranda-ramadan-day"
-                    value={state.ramadanDay}
+                    value={Math.min(state.ramadanDay, daysInActiveMonth)}
                     onChange={(e) => setRamadanDay(Number(e.target.value))}
                     className="bg-transparent text-sm font-extrabold text-[#0F172A] outline-none"
                   >
-                    {Array.from({ length: 30 }, (_, i) => i + 1).map((d) => (
-                      <option key={d} value={d}>
-                        {d} Ramadan 1448 H
+                    {Array.from({ length: daysInActiveMonth }, (_, i) => i + 1).map(
+                      (d) => (
+                        <option key={d} value={d}>
+                          Hari {d}
+                        </option>
+                      )
+                    )}
+                  </select>
+                  <label htmlFor="beranda-month-select" className="sr-only">
+                    Pilih bulan
+                  </label>
+                  <select
+                    id="beranda-month-select"
+                    value={selectedMonth}
+                    onChange={(e) =>
+                      setCalendarMonth(
+                        calendarSystem,
+                        Number(e.target.value),
+                        selectedYear
+                      )
+                    }
+                    className="bg-transparent text-sm font-extrabold text-[#1842B4] outline-none"
+                  >
+                    {monthOptions.map((m) => (
+                      <option key={m.index} value={m.index}>
+                        {m.name} {selectedYear}
+                        {calendarSystem === 'hijri' ? ' H' : ''}
                       </option>
                     ))}
                   </select>
-                  <span className="text-xs font-semibold text-[#64748B]">
-                    ({formatIndonesianDate(now)})
-                  </span>
                 </div>
                 {isLastTenNights && (
                   <span className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-[#FEF4C7] px-2 py-0.5 text-[11px] font-extrabold text-[#B45309]">
@@ -548,7 +640,7 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({ onNavigate }) => {
           <div className="mt-4">
             <div className="flex items-center justify-between text-xs font-bold text-[#475569]">
               <span>
-                Progres Ramadan: {completedJuz} / {targetTotalJuz} Juz
+                Progres {activeMonthLabel}: {completedJuz} / {targetTotalJuz} Juz
               </span>
               <span className="text-[#2563EB]">{khatamProgressPct}%</span>
             </div>

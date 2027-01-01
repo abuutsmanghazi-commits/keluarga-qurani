@@ -9,11 +9,21 @@ import {
   saveAppState,
 } from '../lib/storage';
 import { DEFAULT_RECITER_ID } from '../lib/audio-service';
-import { calculateKhatamPlan, clampRamadanDay } from '../lib/ramadan-math';
+import {
+  DEFAULT_HIJRI_YEAR,
+  DEFAULT_MASEHI_YEAR,
+  buildMonthKey,
+  clampDayForMonth,
+  formatMonthLabel,
+  getDaysInMonth,
+  isRamadanMonth,
+} from '../lib/calendar-months';
+import { calculateKhatamPlan } from '../lib/ramadan-math';
 import type {
   AgeMode,
   AppState,
   ArabicFontSize,
+  CalendarSystem,
   DailyChecklist,
   FamilyMember,
   GameSessionResult,
@@ -45,6 +55,18 @@ interface AppContextValue {
   markNextPageCompleted: () => number;
   setLastReadPage: (pageNumber: number) => void;
   setRamadanDay: (day: number) => void;
+  calendarSystem: CalendarSystem;
+  selectedMonth: number;
+  selectedYear: number;
+  activeMonthKey: string;
+  activeMonthLabel: string;
+  daysInActiveMonth: number;
+  isRamadanActive: boolean;
+  setCalendarMonth: (
+    system: CalendarSystem,
+    monthIndex: number,
+    year?: number
+  ) => void;
   setCity: (city: string) => void;
   setArabicFontSize: (size: ArabicFontSize) => void;
   reciterId: ReciterId;
@@ -96,11 +118,44 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     saveAppState(state);
   }, [state]);
 
+  const calendarSystem: CalendarSystem = state.calendarSystem ?? 'hijri';
+  const selectedMonth = state.selectedMonth ?? (calendarSystem === 'hijri' ? 9 : new Date().getMonth() + 1);
+  const selectedYear =
+    state.selectedYear ??
+    (calendarSystem === 'hijri' ? DEFAULT_HIJRI_YEAR : DEFAULT_MASEHI_YEAR);
+  const activeMonthKey = buildMonthKey(
+    calendarSystem,
+    selectedMonth,
+    selectedYear
+  );
+  const activeMonthLabel = formatMonthLabel(
+    calendarSystem,
+    selectedMonth,
+    selectedYear
+  );
+  const daysInActiveMonth = getDaysInMonth(
+    calendarSystem,
+    selectedMonth,
+    selectedYear
+  );
+  const isRamadanActive = isRamadanMonth(calendarSystem, selectedMonth);
+
   const activeMember = useMemo(() => {
-    return (
-      state.members.find((m) => m.id === state.activeMemberId) ?? state.members[0]
-    );
-  }, [state.members, state.activeMemberId]);
+    const raw =
+      state.members.find((m) => m.id === state.activeMemberId) ??
+      state.members[0];
+    const monthPages =
+      raw.khatamPagesByMonth?.[activeMonthKey] ??
+      (activeMonthKey === 'hijri-1448-09' ? raw.completedPages ?? [] : []);
+    const monthMutabaah =
+      raw.mutabaahByMonth?.[activeMonthKey] ??
+      (activeMonthKey === 'hijri-1448-09' ? raw.mutabaahByDay : {});
+    return {
+      ...raw,
+      completedPages: monthPages,
+      mutabaahByDay: monthMutabaah,
+    };
+  }, [state.members, state.activeMemberId, activeMonthKey]);
 
   const arabicSizeClass =
     state.arabicFontSize === 'sm'
@@ -141,6 +196,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     playtimeLimitMinutes,
     autoPlayAudio,
     soundEffectsMuted,
+    calendarSystem,
+    selectedMonth,
+    selectedYear,
+    activeMonthKey,
+    activeMonthLabel,
+    daysInActiveMonth,
+    isRamadanActive,
 
     selectMember(memberId) {
       setState((prev) =>
@@ -206,35 +268,54 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     toggleCompletedPage(pageNumber) {
       const safePage = Math.max(1, Math.min(604, Math.round(pageNumber)));
-      const d = clampRamadanDay(state.ramadanDay);
+      const d = clampDayForMonth(
+        state.ramadanDay,
+        calendarSystem,
+        selectedMonth,
+        selectedYear
+      );
       updateActiveMember((member) => {
-        const currentPages = member.completedPages ?? [];
-        const exists = currentPages.includes(safePage);
+        const prevMonthPages =
+          member.khatamPagesByMonth?.[activeMonthKey] ??
+          (activeMonthKey === 'hijri-1448-09' ? member.completedPages ?? [] : []);
+        const exists = prevMonthPages.includes(safePage);
         const nextPages = exists
-          ? currentPages.filter((p) => p !== safePage)
-          : [...currentPages, safePage].sort((a, b) => a - b);
+          ? prevMonthPages.filter((p) => p !== safePage)
+          : [...prevMonthPages, safePage].sort((a, b) => a - b);
 
-        const currentDay = member.mutabaahByDay[d] ?? createEmptyDailyMutabaah(d);
+        const prevMonthDays =
+          member.mutabaahByMonth?.[activeMonthKey] ??
+          (activeMonthKey === 'hijri-1448-09' ? member.mutabaahByDay : {});
+        const currentDay = prevMonthDays[d] ?? createEmptyDailyMutabaah(d);
         const nextDailyRead = Math.max(
           0,
           (currentDay.pagesRead || 0) + (exists ? -1 : 1)
         );
+        const nextMonthDays = {
+          ...prevMonthDays,
+          [d]: {
+            ...currentDay,
+            pagesRead: nextDailyRead,
+            checklist: {
+              ...currentDay.checklist,
+              tilawah: nextDailyRead > 0 ? true : currentDay.checklist.tilawah,
+            },
+            updatedAt: new Date().toISOString(),
+          },
+        };
 
         return {
           ...member,
           completedPages: nextPages,
+          khatamPagesByMonth: {
+            ...(member.khatamPagesByMonth ?? {}),
+            [activeMonthKey]: nextPages,
+          },
           lastReadPage: exists ? member.lastReadPage ?? 1 : safePage,
-          mutabaahByDay: {
-            ...member.mutabaahByDay,
-            [d]: {
-              ...currentDay,
-              pagesRead: nextDailyRead,
-              checklist: {
-                ...currentDay.checklist,
-                tilawah: nextDailyRead > 0 ? true : currentDay.checklist.tilawah,
-              },
-              updatedAt: new Date().toISOString(),
-            },
+          mutabaahByDay: nextMonthDays,
+          mutabaahByMonth: {
+            ...(member.mutabaahByMonth ?? {}),
+            [activeMonthKey]: nextMonthDays,
           },
         };
       });
@@ -261,7 +342,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     },
 
     setRamadanDay(day) {
-      setState((prev) => ({ ...prev, ramadanDay: clampRamadanDay(day) }));
+      setState((prev) => ({
+        ...prev,
+        ramadanDay: clampDayForMonth(
+          day,
+          calendarSystem,
+          selectedMonth,
+          selectedYear
+        ),
+      }));
+    },
+
+    setCalendarMonth(nextSystem, nextMonth, nextYear) {
+      const safeMonth = Math.max(1, Math.min(12, Math.round(nextMonth) || 1));
+      const resolvedYear =
+        nextYear ??
+        (nextSystem === 'hijri' ? DEFAULT_HIJRI_YEAR : DEFAULT_MASEHI_YEAR);
+      setState((prev) => ({
+        ...prev,
+        calendarSystem: nextSystem,
+        selectedMonth: safeMonth,
+        selectedYear: resolvedYear,
+        ramadanDay: clampDayForMonth(
+          prev.ramadanDay,
+          nextSystem,
+          safeMonth,
+          resolvedYear
+        ),
+      }));
     },
 
     setCity(city) {
@@ -292,30 +400,51 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     },
 
     toggleChecklistItem(day, key) {
-      const d = clampRamadanDay(day);
+      const d = clampDayForMonth(
+        day,
+        calendarSystem,
+        selectedMonth,
+        selectedYear
+      );
       updateActiveMember((member) => {
-        const current = member.mutabaahByDay[d] ?? createEmptyDailyMutabaah(d);
+        const prevMonthDays =
+          member.mutabaahByMonth?.[activeMonthKey] ??
+          (activeMonthKey === 'hijri-1448-09' ? member.mutabaahByDay : {});
+        const current = prevMonthDays[d] ?? createEmptyDailyMutabaah(d);
+        const nextMonthDays = {
+          ...prevMonthDays,
+          [d]: {
+            ...current,
+            checklist: {
+              ...current.checklist,
+              [key]: !current.checklist[key],
+            },
+            updatedAt: new Date().toISOString(),
+          },
+        };
         return {
           ...member,
-          mutabaahByDay: {
-            ...member.mutabaahByDay,
-            [d]: {
-              ...current,
-              checklist: {
-                ...current.checklist,
-                [key]: !current.checklist[key],
-              },
-              updatedAt: new Date().toISOString(),
-            },
+          mutabaahByDay: nextMonthDays,
+          mutabaahByMonth: {
+            ...(member.mutabaahByMonth ?? {}),
+            [activeMonthKey]: nextMonthDays,
           },
         };
       });
     },
 
     toggleKhatamPrayer(day, slot) {
-      const d = clampRamadanDay(day);
+      const d = clampDayForMonth(
+        day,
+        calendarSystem,
+        selectedMonth,
+        selectedYear
+      );
       updateActiveMember((member) => {
-        const current = member.mutabaahByDay[d] ?? createEmptyDailyMutabaah(d);
+        const prevMonthDays =
+          member.mutabaahByMonth?.[activeMonthKey] ??
+          (activeMonthKey === 'hijri-1448-09' ? member.mutabaahByDay : {});
+        const current = prevMonthDays[d] ?? createEmptyDailyMutabaah(d);
         const nextChecked = !current.khatamPrayers[slot];
         const nextPrayers = {
           ...current.khatamPrayers,
@@ -323,49 +452,71 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
         const plan = calculateKhatamPlan(
           member.khatamTarget,
-          member.customPagesPerDay
+          member.customPagesPerDay,
+          daysInActiveMonth
         );
         const checkedSlots = Object.values(nextPrayers).filter(Boolean).length;
         const delta = nextChecked ? plan.pagesPerPrayer : -plan.pagesPerPrayer;
         const nextPages = Math.max(0, (current.pagesRead || 0) + delta);
+        const nextMonthDays = {
+          ...prevMonthDays,
+          [d]: {
+            ...current,
+            khatamPrayers: nextPrayers,
+            pagesRead: nextPages,
+            checklist: {
+              ...current.checklist,
+              tilawah:
+                checkedSlots > 0 || nextPages > 0
+                  ? true
+                  : current.checklist.tilawah,
+            },
+            updatedAt: new Date().toISOString(),
+          },
+        };
 
         return {
           ...member,
-          mutabaahByDay: {
-            ...member.mutabaahByDay,
-            [d]: {
-              ...current,
-              khatamPrayers: nextPrayers,
-              pagesRead: nextPages,
-              checklist: {
-                ...current.checklist,
-                tilawah: checkedSlots > 0 || nextPages > 0 ? true : current.checklist.tilawah,
-              },
-              updatedAt: new Date().toISOString(),
-            },
+          mutabaahByDay: nextMonthDays,
+          mutabaahByMonth: {
+            ...(member.mutabaahByMonth ?? {}),
+            [activeMonthKey]: nextMonthDays,
           },
         };
       });
     },
 
     setDailyPagesRead(day, pages) {
-      const d = clampRamadanDay(day);
+      const d = clampDayForMonth(
+        day,
+        calendarSystem,
+        selectedMonth,
+        selectedYear
+      );
       const safePages = Math.max(0, Math.min(200, Math.round(pages) || 0));
       updateActiveMember((member) => {
-        const current = member.mutabaahByDay[d] ?? createEmptyDailyMutabaah(d);
+        const prevMonthDays =
+          member.mutabaahByMonth?.[activeMonthKey] ??
+          (activeMonthKey === 'hijri-1448-09' ? member.mutabaahByDay : {});
+        const current = prevMonthDays[d] ?? createEmptyDailyMutabaah(d);
+        const nextMonthDays = {
+          ...prevMonthDays,
+          [d]: {
+            ...current,
+            pagesRead: safePages,
+            checklist: {
+              ...current.checklist,
+              tilawah: safePages > 0 ? true : current.checklist.tilawah,
+            },
+            updatedAt: new Date().toISOString(),
+          },
+        };
         return {
           ...member,
-          mutabaahByDay: {
-            ...member.mutabaahByDay,
-            [d]: {
-              ...current,
-              pagesRead: safePages,
-              checklist: {
-                ...current.checklist,
-                tilawah: safePages > 0 ? true : current.checklist.tilawah,
-              },
-              updatedAt: new Date().toISOString(),
-            },
+          mutabaahByDay: nextMonthDays,
+          mutabaahByMonth: {
+            ...(member.mutabaahByMonth ?? {}),
+            [activeMonthKey]: nextMonthDays,
           },
         };
       });
@@ -376,7 +527,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     },
 
     addMurajaahLogForMember(memberId, input) {
-      const d = clampRamadanDay(input.ramadanDay ?? state.ramadanDay);
+      const d = clampDayForMonth(
+        input.ramadanDay ?? state.ramadanDay,
+        calendarSystem,
+        selectedMonth,
+        selectedYear
+      );
       updateMemberById(memberId, (member) => {
         const newLog = {
           id: `log_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
@@ -388,21 +544,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           note: input.note.trim(),
           createdAt: new Date().toISOString(),
         };
-        const current = member.mutabaahByDay[d] ?? createEmptyDailyMutabaah(d);
+        const prevMonthDays =
+          member.mutabaahByMonth?.[activeMonthKey] ??
+          (activeMonthKey === 'hijri-1448-09' ? member.mutabaahByDay : {});
+        const current = prevMonthDays[d] ?? createEmptyDailyMutabaah(d);
+        const nextMonthDays = {
+          ...prevMonthDays,
+          [d]: {
+            ...current,
+            pagesRead: current.pagesRead + Math.max(0, Math.round(input.pages)),
+            checklist: {
+              ...current.checklist,
+              tilawah: true,
+            },
+            updatedAt: new Date().toISOString(),
+          },
+        };
         return {
           ...member,
           murajaahLogs: [newLog, ...member.murajaahLogs],
-          mutabaahByDay: {
-            ...member.mutabaahByDay,
-            [d]: {
-              ...current,
-              pagesRead: current.pagesRead + Math.max(0, Math.round(input.pages)),
-              checklist: {
-                ...current.checklist,
-                tilawah: true,
-              },
-              updatedAt: new Date().toISOString(),
-            },
+          mutabaahByDay: nextMonthDays,
+          mutabaahByMonth: {
+            ...(member.mutabaahByMonth ?? {}),
+            [activeMonthKey]: nextMonthDays,
           },
         };
       });

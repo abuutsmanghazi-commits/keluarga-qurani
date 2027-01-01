@@ -13,6 +13,7 @@ import {
   speakSingleArabicWord,
   splitArabicWords,
   stopDuaAudio,
+  type DuaVoiceTempo,
 } from '../lib/dua-audio';
 
 const CATEGORIES: Array<{ id: 'semua' | DuaCategory; label: string }> = [
@@ -35,6 +36,7 @@ export const DoaPage: React.FC = () => {
     wordIndex: number;
   } | null>(null);
   const [playingFullDuaId, setPlayingFullDuaId] = useState<string | null>(null);
+  const [voiceTempo, setVoiceTempo] = useState<DuaVoiceTempo>('semangat');
 
   useEffect(() => stopDuaAudio, []);
 
@@ -54,7 +56,7 @@ export const DoaPage: React.FC = () => {
   const handleTapWord = (duaId: string, wordIndex: number, word: string) => {
     setPlayingFullDuaId(null);
     setActiveWordAudio({ duaId, wordIndex });
-    void speakSingleArabicWord(word).then(() => {
+    void speakSingleArabicWord(word, voiceTempo).then(() => {
       setActiveWordAudio((curr) =>
         curr && curr.duaId === duaId && curr.wordIndex === wordIndex ? null : curr
       );
@@ -71,6 +73,7 @@ export const DoaPage: React.FC = () => {
     const words = splitArabicWords(dua.arabic);
     void playDuaWordByWord({
       words,
+      tempo: voiceTempo,
       onWordIndex: (idx) => {
         if (idx === null) {
           setActiveWordAudio(null);
@@ -93,6 +96,7 @@ export const DoaPage: React.FC = () => {
       arabicText: dua.arabic,
       quranRef: dua.quranRef,
       reciterId,
+      tempo: voiceTempo,
       onStateChange: (playing) => {
         setPlayingFullDuaId(playing ? dua.id : null);
       },
@@ -101,17 +105,50 @@ export const DoaPage: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <div>
-        <span className="inline-block rounded-full bg-[#FCE7F3] px-3 py-0.5 text-xs font-extrabold text-[#B81F64]">
-          24 DOA POPULER ANAK & RAMADAN • SUARA PER KATA
-        </span>
-        <h1 className="mt-1 font-display text-2xl font-extrabold text-[#0F172A] sm:text-3xl">
-          Doa Harian & Dzikir Ramadan
-        </h1>
-        <p className="mt-0.5 text-sm font-semibold text-[#475569]">
-          Ketuk tiap kata Arab atau tekan <strong>Putar Per Kata</strong> untuk
-          mendengar bacaan orang dewasa secara fasih kata demi kata.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <span className="inline-block rounded-full bg-[#FCE7F3] px-3 py-0.5 text-xs font-extrabold text-[#B81F64]">
+            24 DOA POPULER HARIAN & RAMADAN • SUARA LAKI-LAKI SEMANGAT
+          </span>
+          <h1 className="mt-1 font-display text-2xl font-extrabold text-[#0F172A] sm:text-3xl">
+            Doa Harian & Dzikir
+          </h1>
+          <p className="mt-0.5 text-sm font-semibold text-[#475569]">
+            Ketuk tiap kata Arab atau tekan <strong>Putar Per Kata</strong> untuk
+            mendengar bacaan suara laki-laki yang fasih, tegas, dan penuh semangat.
+          </p>
+        </div>
+
+        <div
+          className="inline-flex rounded-full border-2 border-[#DAE6FC] bg-white p-1 shadow-xs"
+          role="group"
+          aria-label="Pilih gaya suara doa"
+        >
+          <button
+            type="button"
+            onClick={() => setVoiceTempo('semangat')}
+            aria-pressed={voiceTempo === 'semangat'}
+            className={`rounded-full px-3.5 py-1.5 text-xs font-extrabold transition-colors ${
+              voiceTempo === 'semangat'
+                ? 'bg-[#FFA200] text-[#2B1A00]'
+                : 'text-[#475569] hover:text-[#0F172A]'
+            }`}
+          >
+            🔥 Laki-laki Semangat
+          </button>
+          <button
+            type="button"
+            onClick={() => setVoiceTempo('pelan')}
+            aria-pressed={voiceTempo === 'pelan'}
+            className={`rounded-full px-3.5 py-1.5 text-xs font-extrabold transition-colors ${
+              voiceTempo === 'pelan'
+                ? 'bg-[#2563EB] text-white'
+                : 'text-[#475569] hover:text-[#0F172A]'
+            }`}
+          >
+            🐢 Pelan Anak
+          </button>
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="Kategori doa">

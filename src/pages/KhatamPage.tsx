@@ -1,13 +1,21 @@
 import React, { useMemo, useState } from 'react';
 import {
   BookOpen,
+  Calendar,
   CalendarCheck,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Flame,
   Target,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import {
+  DEFAULT_HIJRI_YEAR,
+  DEFAULT_MASEHI_YEAR,
+  getMonthsForSystem,
+} from '../lib/calendar-months';
 import { getJuzForPage, getPageRangeForJuz } from '../lib/quran-service';
 import {
   calculateKhatamPlan,
@@ -37,6 +45,12 @@ export const KhatamPage: React.FC<KhatamPageProps> = ({
   const {
     state,
     activeMember,
+    calendarSystem,
+    selectedMonth,
+    selectedYear,
+    activeMonthLabel,
+    daysInActiveMonth,
+    setCalendarMonth,
     updateMemberKhatam,
     toggleKhatamPrayer,
     toggleCompletedPage,
@@ -48,6 +62,7 @@ export const KhatamPage: React.FC<KhatamPageProps> = ({
     'per_halaman'
   );
 
+  const monthOptions = getMonthsForSystem(calendarSystem);
   const completedPages = activeMember.completedPages ?? [];
   const completedSet = useMemo(() => new Set(completedPages), [completedPages]);
 
@@ -71,7 +86,8 @@ export const KhatamPage: React.FC<KhatamPageProps> = ({
 
   const khatamPlan = calculateKhatamPlan(
     activeMember.khatamTarget,
-    activeMember.customPagesPerDay
+    activeMember.customPagesPerDay,
+    daysInActiveMonth
   );
   const todayEntry = activeMember.mutabaahByDay[state.ramadanDay];
   const streak = calculateMemberStreak(
@@ -94,16 +110,144 @@ export const KhatamPage: React.FC<KhatamPageProps> = ({
     <div className="space-y-5">
       <div>
         <span className="inline-block rounded-full bg-[#FEF4C7] px-3 py-0.5 text-xs font-extrabold text-[#B45309]">
-          MENU UTAMA TARGET KHATAM & MUTABA'AH
+          MENU UTAMA TARGET KHATAM BULANAN & MUTABA'AH
         </span>
         <h1 className="mt-1 font-display text-2xl font-extrabold text-[#0F172A] sm:text-3xl">
-          Target Khatam Ramadan {activeMember.name}
+          Target Khatam {activeMonthLabel} — {activeMember.name}
         </h1>
         <p className="mt-0.5 text-sm font-semibold text-[#475569]">
-          Centang setelah selesai baca 1 halaman (604 halaman Mushaf Madinah) atau
-          centang per 5 waktu shalat.
+          Target khatam aktif untuk setiap bulan (Hijriyah & Masehi). Centang
+          setelah selesai baca 1 halaman (604 halaman Mushaf Madinah) atau per 5
+          waktu shalat.
         </p>
       </div>
+
+      {/* Monthly Hijriyah & Masehi Calendar Selector */}
+      <section
+        aria-label="Pilih bulan target khatam"
+        className="clay-card flex flex-wrap items-center justify-between gap-3 p-4"
+      >
+        <div className="flex items-center gap-2">
+          <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-[#DBEAFE] text-[#2563EB]">
+            <Calendar className="h-5 w-5" />
+          </div>
+          <div>
+            <div className="text-[11px] font-extrabold text-[#1842B4]">
+              PERIODE BULAN TARGET KHATAM
+            </div>
+            <div className="font-display text-base font-extrabold text-[#0F172A]">
+              {activeMonthLabel}{' '}
+              <span className="text-xs font-bold text-[#475569]">
+                ({daysInActiveMonth} hari)
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            className="inline-flex rounded-full border-2 border-[#DAE6FC] bg-[#F0F6FF] p-1"
+            role="group"
+            aria-label="Pilih sistem kalender"
+          >
+            <button
+              type="button"
+              onClick={() =>
+                setCalendarMonth(
+                  'hijri',
+                  calendarSystem === 'hijri' ? selectedMonth : 9,
+                  DEFAULT_HIJRI_YEAR
+                )
+              }
+              aria-pressed={calendarSystem === 'hijri'}
+              className={`rounded-full px-3 py-1 text-xs font-extrabold transition-colors ${
+                calendarSystem === 'hijri'
+                  ? 'bg-[#2563EB] text-white'
+                  : 'text-[#475569]'
+              }`}
+            >
+              Hijriyah
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setCalendarMonth(
+                  'masehi',
+                  calendarSystem === 'masehi'
+                    ? selectedMonth
+                    : new Date().getMonth() + 1,
+                  DEFAULT_MASEHI_YEAR
+                )
+              }
+              aria-pressed={calendarSystem === 'masehi'}
+              className={`rounded-full px-3 py-1 text-xs font-extrabold transition-colors ${
+                calendarSystem === 'masehi'
+                  ? 'bg-[#2563EB] text-white'
+                  : 'text-[#475569]'
+              }`}
+            >
+              Masehi
+            </button>
+          </div>
+
+          <label htmlFor="khatam-month-select" className="sr-only">
+            Pilih bulan
+          </label>
+          <select
+            id="khatam-month-select"
+            value={selectedMonth}
+            onChange={(e) =>
+              setCalendarMonth(
+                calendarSystem,
+                Number(e.target.value),
+                selectedYear
+              )
+            }
+            className="rounded-xl border-2 border-[#DAE6FC] bg-[#F0F6FF] px-3 py-1.5 text-xs font-extrabold text-[#0F172A] outline-none focus:border-[#2563EB]"
+          >
+            {monthOptions.map((m) => (
+              <option key={m.index} value={m.index}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+
+          <div className="inline-flex items-center gap-1 rounded-xl border-2 border-[#DAE6FC] bg-[#F0F6FF] px-1.5 py-1">
+            <button
+              type="button"
+              onClick={() =>
+                setCalendarMonth(
+                  calendarSystem,
+                  selectedMonth,
+                  selectedYear - 1
+                )
+              }
+              aria-label="Tahun sebelumnya"
+              className="rounded-lg p-1 text-[#475569] hover:bg-white"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </button>
+            <span className="min-w-[54px] text-center text-xs font-extrabold text-[#0F172A]">
+              {selectedYear}
+              {calendarSystem === 'hijri' ? ' H' : ''}
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                setCalendarMonth(
+                  calendarSystem,
+                  selectedMonth,
+                  selectedYear + 1
+                )
+              }
+              aria-label="Tahun berikutnya"
+              className="rounded-lg p-1 text-[#475569] hover:bg-white"
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      </section>
 
       {/* Top Sub-tab Switcher: Target Khatam vs Mutaba'ah & Rapor */}
       <div className="grid grid-cols-2 gap-2.5 rounded-3xl border-[3px] border-[#DAE6FC] bg-white p-2">
@@ -146,7 +290,7 @@ export const KhatamPage: React.FC<KhatamPageProps> = ({
                 </div>
                 <p className="text-xs font-bold text-[#78350F]">
                   Setara {completedJuz} Juz • Target {activeMember.khatamTarget}x
-                  khatam ({khatamPlan.pagesPerDay} hal/hari)
+                  khatam di {activeMonthLabel} ({khatamPlan.pagesPerDay} hal/hari)
                 </p>
               </div>
 

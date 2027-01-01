@@ -7,6 +7,11 @@ import type {
   MemberRole,
 } from '../types/app';
 import { DEFAULT_RECITER_ID, isValidReciterId } from './audio-service';
+import {
+  DEFAULT_HIJRI_YEAR,
+  buildMonthKey,
+  clampDayForMonth,
+} from './calendar-months';
 import { clampRamadanDay } from './ramadan-math';
 
 export const STORAGE_KEY = 'keluarga_qurani_v1';
@@ -93,8 +98,10 @@ export function createInitialState(): AppState {
     learnedHijaiyah: [],
     adabCompleted: false,
     completedPages: [],
+    khatamPagesByMonth: {},
     lastReadPage: 1,
     mutabaahByDay: {},
+    mutabaahByMonth: {},
     murajaahLogs: [],
     gameHistory: [],
   };
@@ -103,6 +110,9 @@ export function createInitialState(): AppState {
     version: 1,
     activeMemberId: defaultMember.id,
     ramadanDay: 1,
+    calendarSystem: 'hijri',
+    selectedMonth: 9,
+    selectedYear: DEFAULT_HIJRI_YEAR,
     city: 'Jakarta',
     arabicFontSize: 'md',
     reciterId: DEFAULT_RECITER_ID,
@@ -144,8 +154,10 @@ export function addFamilyMember(
     learnedHijaiyah: [],
     adabCompleted: false,
     completedPages: [],
+    khatamPagesByMonth: {},
     lastReadPage: 1,
     mutabaahByDay: {},
+    mutabaahByMonth: {},
     murajaahLogs: [],
     gameHistory: [],
   };
@@ -354,12 +366,45 @@ export function parseAndValidateBackup(
     ? (parsed.arabicFontSize as ArabicFontSize)
     : 'md';
 
+  const calendarSystem =
+    parsed.calendarSystem === 'masehi' ? 'masehi' : 'hijri';
+  const selectedMonth =
+    typeof parsed.selectedMonth === 'number' &&
+    Number.isInteger(parsed.selectedMonth) &&
+    parsed.selectedMonth >= 1 &&
+    parsed.selectedMonth <= 12
+      ? parsed.selectedMonth
+      : calendarSystem === 'hijri'
+        ? 9
+        : new Date().getMonth() + 1;
+  const selectedYear =
+    typeof parsed.selectedYear === 'number' &&
+    Number.isInteger(parsed.selectedYear) &&
+    parsed.selectedYear >= 1400 &&
+    parsed.selectedYear <= 2200
+      ? parsed.selectedYear
+      : calendarSystem === 'hijri'
+        ? DEFAULT_HIJRI_YEAR
+        : new Date().getFullYear();
+
+  const defaultMonthKey = buildMonthKey(
+    calendarSystem,
+    selectedMonth,
+    selectedYear
+  );
+
   const normalized: AppState = {
     version: 1,
     activeMemberId,
-    ramadanDay: clampRamadanDay(
-      typeof parsed.ramadanDay === 'number' ? parsed.ramadanDay : 1
+    ramadanDay: clampDayForMonth(
+      typeof parsed.ramadanDay === 'number' ? parsed.ramadanDay : 1,
+      calendarSystem,
+      selectedMonth,
+      selectedYear
     ),
+    calendarSystem,
+    selectedMonth,
+    selectedYear,
     city:
       typeof parsed.city === 'string' && parsed.city.trim()
         ? parsed.city.trim()
@@ -376,36 +421,89 @@ export function parseAndValidateBackup(
         : 0,
     autoPlayAudio: Boolean(parsed.autoPlayAudio),
     soundEffectsMuted: Boolean(parsed.soundEffectsMuted),
-    members: members.map((m) => ({
-      ...m,
-      ageMode: VALID_AGE_MODES.includes(
-        m.ageMode as (typeof VALID_AGE_MODES)[number]
-      )
-        ? m.ageMode
-        : 'penjelajah',
-      stars: typeof m.stars === 'number' && Number.isFinite(m.stars) ? m.stars : 0,
-      learnedHijaiyah: Array.isArray(m.learnedHijaiyah)
-        ? m.learnedHijaiyah.filter((id): id is string => typeof id === 'string')
-        : [],
-      adabCompleted: Boolean(m.adabCompleted),
-      completedPages: Array.isArray(m.completedPages)
+    members: members.map((m) => {
+      const cleanPages = Array.isArray(m.completedPages)
         ? Array.from(
             new Set(
               m.completedPages.filter(
                 (p): p is number =>
-                  typeof p === 'number' && Number.isInteger(p) && p >= 1 && p <= 604
+                  typeof p === 'number' &&
+                  Number.isInteger(p) &&
+                  p >= 1 &&
+                  p <= 604
               )
             )
           ).sort((a, b) => a - b)
-        : [],
-      lastReadPage:
-        typeof m.lastReadPage === 'number' &&
-        Number.isInteger(m.lastReadPage) &&
-        m.lastReadPage >= 1 &&
-        m.lastReadPage <= 604
-          ? m.lastReadPage
-          : 1,
-    })),
+        : [];
+
+      const khatamPagesByMonth: Record<string, number[]> = {};
+      if (isPlainObject(m.khatamPagesByMonth)) {
+        for (const [mk, arr] of Object.entries(m.khatamPagesByMonth)) {
+          if (Array.isArray(arr)) {
+            khatamPagesByMonth[mk] = Array.from(
+              new Set(
+                arr.filter(
+                  (p): p is number =>
+                    typeof p === 'number' &&
+                    Number.isInteger(p) &&
+                    p >= 1 &&
+                    p <= 604
+                )
+              )
+            ).sort((a, b) => a - b);
+          }
+        }
+      }
+      if (!khatamPagesByMonth[defaultMonthKey] && cleanPages.length > 0) {
+        khatamPagesByMonth[defaultMonthKey] = cleanPages;
+      }
+
+      const mutabaahByMonth: Record<string, Record<number, DailyMutabaah>> = {};
+      if (isPlainObject(m.mutabaahByMonth)) {
+        for (const [mk, dayMap] of Object.entries(m.mutabaahByMonth)) {
+          if (isPlainObject(dayMap)) {
+            const validDays: Record<number, DailyMutabaah> = {};
+            for (const [dk, dv] of Object.entries(dayMap)) {
+              if (isValidDailyMutabaah(dv)) {
+                validDays[Number(dk)] = dv;
+              }
+            }
+            mutabaahByMonth[mk] = validDays;
+          }
+        }
+      }
+      if (
+        !mutabaahByMonth[defaultMonthKey] &&
+        Object.keys(m.mutabaahByDay).length > 0
+      ) {
+        mutabaahByMonth[defaultMonthKey] = m.mutabaahByDay;
+      }
+
+      return {
+        ...m,
+        ageMode: VALID_AGE_MODES.includes(
+          m.ageMode as (typeof VALID_AGE_MODES)[number]
+        )
+          ? m.ageMode
+          : 'penjelajah',
+        stars:
+          typeof m.stars === 'number' && Number.isFinite(m.stars) ? m.stars : 0,
+        learnedHijaiyah: Array.isArray(m.learnedHijaiyah)
+          ? m.learnedHijaiyah.filter((id): id is string => typeof id === 'string')
+          : [],
+        adabCompleted: Boolean(m.adabCompleted),
+        completedPages: khatamPagesByMonth[defaultMonthKey] ?? cleanPages,
+        khatamPagesByMonth,
+        mutabaahByMonth,
+        lastReadPage:
+          typeof m.lastReadPage === 'number' &&
+          Number.isInteger(m.lastReadPage) &&
+          m.lastReadPage >= 1 &&
+          m.lastReadPage <= 604
+            ? m.lastReadPage
+            : 1,
+      };
+    }),
   };
 
   return { ok: true, state: normalized };

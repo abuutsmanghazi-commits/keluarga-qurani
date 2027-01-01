@@ -38,7 +38,7 @@ const ADAB_CARD_STYLES: Record<
 export const BelajarPage: React.FC = () => {
   const { activeMember, toggleHijaiyahLearned, markAdabCompleted } = useApp();
   const [audioSourceNote, setAudioSourceNote] = useState<string>(
-    'Acuan Syaikh Prof. Dr. Aiman Rusydi Suwaid'
+    'Audio & visual makhraj asli Syaikh Prof. Dr. Aiman Rusydi Suwaid'
   );
 
   React.useEffect(() => stopHijaiyahAudio, []);
@@ -56,7 +56,7 @@ export const BelajarPage: React.FC = () => {
     setAudioSourceNote(
       modeUsed === 'ayman_mp3'
         ? 'Memutar rekaman Syaikh Prof. Dr. Aiman Rusydi Suwaid'
-        : 'Acuan makhraj Syaikh Dr. Aiman Suwaid • Audio Arab fasih'
+        : 'Tonton video Syaikh Prof. Dr. Aiman Rusydi Suwaid di bawah untuk suara asli'
     );
   };
   const [subTab, setSubTab] = useState<BelajarTab>('hijaiyah');
@@ -348,7 +348,6 @@ export const BelajarPage: React.FC = () => {
                         type="button"
                         onClick={() => {
                           setSelectedLetter(letter);
-                          void handlePlayLetter(letter, 'isolated');
                         }}
                         className={`relative flex flex-col items-center justify-center rounded-2xl border-2 py-2.5 transition-transform active:scale-95 ${st.bg} ${st.border} ${
                           active ? 'ring-2 ring-[#0F172A] ring-offset-1' : ''
@@ -402,9 +401,9 @@ export const BelajarPage: React.FC = () => {
                   🎙️ {audioSourceNote}
                 </p>
 
-                {/* Visual Anatomi Makharijul Huruf (ala Al-Tajwid / Dr. Ayman Suwaid) */}
+                {/* Video & Visual Anatomi Makharijul Huruf (Syaikh Prof. Dr. Aiman Rusydi Suwaid) */}
                 <div className="mt-3">
-                  <MakhrajDiagram letter={selectedLetter} />
+                  <MakhrajDiagram letter={selectedLetter} autoShowVideo />
                 </div>
 
                 {/* Big Arabic showcase + Harakat Fathah / Kasrah / Dhammah */}

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { SURAH_META, getSurahMeta } from '../data/surah-meta';
+import { getMonthInfo } from '../lib/calendar-months';
 import {
   calculateKhatamPlan,
   calculateMemberStreak,
@@ -24,18 +25,25 @@ import type {
   MurajaahQuality,
 } from '../types/app';
 
-const CHECKLIST_ITEMS: Array<{ key: keyof DailyChecklist; label: string }> = [
-  { key: 'puasa', label: 'Puasa Ramadan' },
-  { key: 'subuh', label: 'Shalat Subuh' },
-  { key: 'dzuhur', label: 'Shalat Dzuhur' },
-  { key: 'ashar', label: 'Shalat Ashar' },
-  { key: 'maghrib', label: 'Shalat Maghrib' },
-  { key: 'isya', label: 'Shalat Isya' },
-  { key: 'tarawih', label: 'Tarawih / Qiyamullail' },
-  { key: 'tilawah', label: "Tilawah / Murajaah Al-Qur'an" },
-  { key: 'dzikir', label: 'Dzikir Pagi & Petang' },
-  { key: 'sedekah', label: 'Sedekah Harian' },
-];
+function getChecklistItems(
+  isRamadan: boolean
+): Array<{ key: keyof DailyChecklist; label: string }> {
+  return [
+    { key: 'puasa', label: isRamadan ? 'Puasa Ramadan' : 'Puasa Sunnah / Wajib' },
+    { key: 'subuh', label: 'Shalat Subuh' },
+    { key: 'dzuhur', label: 'Shalat Dzuhur' },
+    { key: 'ashar', label: 'Shalat Ashar' },
+    { key: 'maghrib', label: 'Shalat Maghrib' },
+    { key: 'isya', label: 'Shalat Isya' },
+    {
+      key: 'tarawih',
+      label: isRamadan ? 'Tarawih / Qiyamullail' : 'Qiyamullail / Tahajud',
+    },
+    { key: 'tilawah', label: "Tilawah / Murajaah Al-Qur'an" },
+    { key: 'dzikir', label: 'Dzikir Pagi & Petang' },
+    { key: 'sedekah', label: 'Sedekah Harian' },
+  ];
+}
 
 const QUALITY_STYLES: Record<
   MurajaahQuality,
@@ -66,6 +74,12 @@ export const MutabaahPage: React.FC<MutabaahPageProps> = ({ onLaunchGame }) => {
   const {
     state,
     activeMember,
+    calendarSystem,
+    selectedMonth,
+    selectedYear,
+    activeMonthLabel,
+    daysInActiveMonth,
+    isRamadanActive,
     setRamadanDay,
     updateMemberKhatam,
     toggleChecklistItem,
@@ -83,13 +97,23 @@ export const MutabaahPage: React.FC<MutabaahPageProps> = ({ onLaunchGame }) => {
     String(activeMember.customPagesPerDay ?? '')
   );
 
-  const day = state.ramadanDay;
+  const day = Math.min(state.ramadanDay, daysInActiveMonth);
+  const monthNameOnly = getMonthInfo(
+    calendarSystem,
+    selectedMonth,
+    selectedYear
+  ).name;
+  const checklistItems = useMemo(
+    () => getChecklistItems(isRamadanActive),
+    [isRamadanActive]
+  );
   const entry = activeMember.mutabaahByDay[day];
   const streak = calculateMemberStreak(activeMember.mutabaahByDay, day);
   const completionPct = getDailyCompletionPercent(entry);
   const khatamPlan = calculateKhatamPlan(
     activeMember.khatamTarget,
-    activeMember.customPagesPerDay
+    activeMember.customPagesPerDay,
+    daysInActiveMonth
   );
 
   const rapor = useMemo(
@@ -136,7 +160,7 @@ export const MutabaahPage: React.FC<MutabaahPageProps> = ({ onLaunchGame }) => {
             MUTABA'AH & RAPOR HAFALAN
           </span>
           <h1 className="mt-1 font-display text-2xl font-extrabold text-[#0F172A] sm:text-3xl">
-            Mutaba'ah Ramadan {activeMember.name}
+            Mutaba'ah {activeMonthLabel} — {activeMember.name}
           </h1>
         </div>
 
@@ -145,19 +169,19 @@ export const MutabaahPage: React.FC<MutabaahPageProps> = ({ onLaunchGame }) => {
             type="button"
             onClick={() => setRamadanDay(day - 1)}
             disabled={day <= 1}
-            aria-label="Hari Ramadan sebelumnya"
+            aria-label="Hari sebelumnya"
             className="rounded-full p-2 text-[#475569] hover:bg-[#DBEAFE] disabled:opacity-35"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
-          <span className="min-w-[120px] text-center text-sm font-extrabold text-[#0F172A]">
-            Ramadan Hari {day}
+          <span className="min-w-[130px] text-center text-sm font-extrabold text-[#0F172A]">
+            {monthNameOnly} Hari {day}
           </span>
           <button
             type="button"
             onClick={() => setRamadanDay(day + 1)}
-            disabled={day >= 30}
-            aria-label="Hari Ramadan berikutnya"
+            disabled={day >= daysInActiveMonth}
+            aria-label="Hari berikutnya"
             className="rounded-full p-2 text-[#475569] hover:bg-[#DBEAFE] disabled:opacity-35"
           >
             <ChevronRight className="h-4 w-4" />
@@ -165,7 +189,7 @@ export const MutabaahPage: React.FC<MutabaahPageProps> = ({ onLaunchGame }) => {
         </div>
       </div>
 
-      {day >= 21 && (
+      {isRamadanActive && day >= 21 && (
         <div className="clay-card-warm flex items-center gap-3 px-4 py-3 text-sm font-semibold text-[#78350F]">
           <Sparkles className="h-5 w-5 shrink-0 text-[#F59E0B]" />
           <div>
@@ -280,7 +304,7 @@ export const MutabaahPage: React.FC<MutabaahPageProps> = ({ onLaunchGame }) => {
         <div className="clay-card p-5">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-base font-bold text-[#0F172A]">
-              Target Khatam Ramadan
+              Target Khatam {activeMonthLabel}
             </h2>
             <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF4C7] px-2.5 py-1 text-xs font-extrabold text-[#B45309]">
               <Flame className="h-3.5 w-3.5 text-[#F59E0B]" />
@@ -388,7 +412,7 @@ export const MutabaahPage: React.FC<MutabaahPageProps> = ({ onLaunchGame }) => {
         </div>
 
         <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
-          {CHECKLIST_ITEMS.map((item) => {
+          {checklistItems.map((item) => {
             const checked = Boolean(entry?.checklist[item.key]);
             return (
               <label
@@ -615,16 +639,16 @@ export const MutabaahPage: React.FC<MutabaahPageProps> = ({ onLaunchGame }) => {
         </section>
       )}
 
-      {/* Kalender 30 Hari Ramadan */}
+      {/* Kalender Bulan Aktif */}
       <section className="clay-card p-5">
         <h2 className="font-display text-xl font-bold text-[#0F172A]">
-          Kalender 30 Hari Ramadan
+          Kalender {daysInActiveMonth} Hari — {activeMonthLabel}
         </h2>
         <p className="mt-0.5 text-xs font-semibold text-[#475569]">
           Ketuk tanggal untuk melihat atau memperbarui catatan hari tersebut.
         </p>
         <div className="mt-4 grid grid-cols-6 gap-2 sm:grid-cols-10">
-          {Array.from({ length: 30 }, (_, i) => i + 1).map((d) => {
+          {Array.from({ length: daysInActiveMonth }, (_, i) => i + 1).map((d) => {
             const pct = getDailyCompletionPercent(activeMember.mutabaahByDay[d]);
             const isSelected = d === day;
             const bg =
@@ -646,7 +670,9 @@ export const MutabaahPage: React.FC<MutabaahPageProps> = ({ onLaunchGame }) => {
                 }`}
               >
                 <span>{d}</span>
-                {d >= 21 && <span className="text-[9px] opacity-90">★</span>}
+                {isRamadanActive && d >= 21 && (
+                  <span className="text-[9px] opacity-90">★</span>
+                )}
               </button>
             );
           })}

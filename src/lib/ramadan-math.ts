@@ -28,12 +28,14 @@ export function clampRamadanDay(day: number): number {
 
 export function calculateKhatamPlan(
   khatamTarget: number,
-  customPagesPerDay?: number
+  customPagesPerDay?: number,
+  daysInMonth: number = RAMADAN_DAYS
 ): KhatamPlan {
+  const safeDays = Math.max(28, Math.min(31, Math.round(daysInMonth) || 30));
   if (customPagesPerDay && customPagesPerDay > 0) {
     const pagesPerDay = Math.round(customPagesPerDay);
     return {
-      totalPages: pagesPerDay * RAMADAN_DAYS,
+      totalPages: pagesPerDay * safeDays,
       pagesPerDay,
       pagesPerPrayer: Math.max(1, Math.round(pagesPerDay / 5)),
     };
@@ -41,7 +43,10 @@ export function calculateKhatamPlan(
 
   const safeTarget = Math.max(1, Math.round(khatamTarget) || 1);
   const totalPages = MUSHAF_PAGES * safeTarget;
-  const pagesPerDay = Math.round((totalPages / RAMADAN_DAYS) / 2) * 2; // 20, 40, 60...
+  const pagesPerDay = Math.max(
+    1,
+    Math.round(totalPages / safeDays / 2) * 2
+  );
   const pagesPerPrayer = Math.max(1, Math.round(pagesPerDay / 5));
 
   return {

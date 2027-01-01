@@ -14,6 +14,7 @@ export type GameMode =
 export type NavTab = 'beranda' | 'khatam' | 'mushaf' | 'game' | 'belajar' | 'doa';
 export type PrayerSlot = 'subuh' | 'dzuhur' | 'ashar' | 'maghrib' | 'isya';
 export type PrayerSkyPhase = 'subuh' | 'dzuhur' | 'ashar' | 'maghrib' | 'isya';
+export type CalendarSystem = 'hijri' | 'masehi';
 
 export interface Ayah {
   numberInSurah: number;
@@ -92,8 +93,10 @@ export interface FamilyMember {
   learnedHijaiyah?: string[];
   adabCompleted?: boolean;
   completedPages?: number[];
+  khatamPagesByMonth?: Record<string, number[]>;
   lastReadPage?: number;
   mutabaahByDay: Record<number, DailyMutabaah>;
+  mutabaahByMonth?: Record<string, Record<number, DailyMutabaah>>;
   murajaahLogs: MurajaahLog[];
   gameHistory: GameSessionResult[];
 }
@@ -102,6 +105,9 @@ export interface AppState {
   version: 1;
   activeMemberId: string;
   ramadanDay: number;
+  calendarSystem?: CalendarSystem;
+  selectedMonth?: number;
+  selectedYear?: number;
   city: string;
   arabicFontSize: ArabicFontSize;
   reciterId?: ReciterId;
