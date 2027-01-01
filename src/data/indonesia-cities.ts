@@ -29,57 +29,67 @@ export const INDONESIA_CITIES: string[] = [
   'Jayapura',
 ];
 
-export const FALLBACK_PRAYER_TIMINGS: Record<string, PrayerTimings> = {
-  Jakarta: {
+function shiftTime(hhmm: string, deltaMinutes: number): string {
+  const [h, m] = hhmm.split(':').map(Number);
+  const total = (h * 60 + m + deltaMinutes + 24 * 60) % (24 * 60);
+  const nh = String(Math.floor(total / 60)).padStart(2, '0');
+  const nm = String(total % 60).padStart(2, '0');
+  return `${nh}:${nm}`;
+}
+
+function makeRegionalTimings(deltaFromJakartaMinutes: number): PrayerTimings {
+  const base: PrayerTimings = {
     Imsak: '04:30',
     Fajr: '04:40',
     Dhuhr: '12:00',
     Asr: '15:15',
     Maghrib: '18:04',
     Isha: '19:13',
-  },
-  Bandung: {
-    Imsak: '04:27',
-    Fajr: '04:37',
-    Dhuhr: '11:57',
-    Asr: '15:11',
-    Maghrib: '18:01',
-    Isha: '19:10',
-  },
-  Surabaya: {
-    Imsak: '04:08',
-    Fajr: '04:18',
-    Dhuhr: '11:39',
-    Asr: '14:53',
-    Maghrib: '17:43',
-    Isha: '18:52',
-  },
-  Yogyakarta: {
-    Imsak: '04:17',
-    Fajr: '04:27',
-    Dhuhr: '11:48',
-    Asr: '15:02',
-    Maghrib: '17:52',
-    Isha: '19:01',
-  },
-  Medan: {
-    Imsak: '05:06',
-    Fajr: '05:16',
-    Dhuhr: '12:35',
-    Asr: '15:52',
-    Maghrib: '18:36',
-    Isha: '19:45',
-  },
-  Makassar: {
-    Imsak: '04:41',
-    Fajr: '04:51',
-    Dhuhr: '12:12',
-    Asr: '15:25',
-    Maghrib: '18:16',
-    Isha: '19:25',
-  },
+  };
+  if (deltaFromJakartaMinutes === 0) return base;
+  return {
+    Imsak: shiftTime(base.Imsak, deltaFromJakartaMinutes),
+    Fajr: shiftTime(base.Fajr, deltaFromJakartaMinutes),
+    Dhuhr: shiftTime(base.Dhuhr, deltaFromJakartaMinutes),
+    Asr: shiftTime(base.Asr, deltaFromJakartaMinutes),
+    Maghrib: shiftTime(base.Maghrib, deltaFromJakartaMinutes),
+    Isha: shiftTime(base.Isha, deltaFromJakartaMinutes),
+  };
+}
+
+// Approximate local-time offsets relative to Jakarta (WIB/WITA/WIT local clock)
+const CITY_LOCAL_OFFSET_MINUTES: Record<string, number> = {
+  Jakarta: 0,
+  Bogor: 0,
+  Depok: 0,
+  Tangerang: 1,
+  Bekasi: -1,
+  Bandung: -3,
+  Semarang: -14,
+  Yogyakarta: -14,
+  Surakarta: -16,
+  Surabaya: -22,
+  Malang: -22,
+  'Bandar Lampung': 6,
+  Palembang: 8,
+  Padang: 25,
+  Pekanbaru: 22,
+  Medan: 32,
+  'Banda Aceh': 44,
+  Pontianak: -10,
+  // WITA (UTC+8 local clock)
+  Denpasar: 26,
+  Mataram: 22,
+  Banjarmasin: 29,
+  Balikpapan: 18,
+  Samarinda: 17,
+  Makassar: 12,
+  Manado: -4,
+  // WIT (UTC+9 local clock)
+  Jayapura: -16,
 };
 
 export function getFallbackTimingsForCity(city: string): PrayerTimings {
-  return FALLBACK_PRAYER_TIMINGS[city] ?? FALLBACK_PRAYER_TIMINGS.Jakarta;
+  const offset = CITY_LOCAL_OFFSET_MINUTES[city] ?? 0;
+  return makeRegionalTimings(offset);
 }

@@ -80,4 +80,21 @@ describe('Indonesia Imsakiyah prayer service and Ramadan countdown', () => {
     expect(second.timings.Maghrib).toBe('18:04');
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
+
+  it('ignores corrupted prayer cache missing Fajr and provides distinct regional fallbacks', async () => {
+    const date = new Date(2027, 2, 6);
+    window.localStorage.setItem(
+      'keluarga_qurani_prayer_v1_banda aceh_2027-03-06',
+      JSON.stringify({ Imsak: '05:00', Maghrib: '18:45' }) // missing Fajr/Dhuhr/Asr/Isha
+    );
+    const failingFetch = vi.fn().mockRejectedValue(new Error('offline'));
+    const res = await fetchPrayerTimings(
+      'Banda Aceh',
+      date,
+      failingFetch as unknown as typeof fetch
+    );
+    expect(res.source).toBe('fallback');
+    expect(res.timings.Fajr).toMatch(/^\d{2}:\d{2}$/);
+    expect(res.timings.Maghrib).not.toBe('18:04'); // distinct from Jakarta
+  });
 });

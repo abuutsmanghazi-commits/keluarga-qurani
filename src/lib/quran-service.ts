@@ -5,6 +5,7 @@ import type { Ayah, SurahData } from '../types/app';
 const BUNDLED_SURAHS = juz30Raw as Record<string, SurahData>;
 const CACHE_PREFIX = 'keluarga_qurani_surah_v1_';
 const BASMALAH_REGEX = /^بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ\s*/u;
+const FETCH_TIMEOUT_MS = 8000;
 
 function cleanAyahText(surahNumber: number, ayahNumber: number, rawText: string): string {
   let text = rawText.replace(/^\uFEFF/, '').trim();
@@ -14,13 +15,31 @@ function cleanAyahText(surahNumber: number, ayahNumber: number, rawText: string)
   return text;
 }
 
-export function isSurahAvailableOffline(surahNumber: number): boolean {
-  if (BUNDLED_SURAHS[String(surahNumber)]) return true;
-  try {
-    return window.localStorage.getItem(`${CACHE_PREFIX}${surahNumber}`) !== null;
-  } catch {
+function isValidCachedSurah(candidate: unknown): candidate is SurahData {
+  if (!candidate || typeof candidate !== 'object') return false;
+  const s = candidate as Record<string, unknown>;
+  if (
+    typeof s.number !== 'number' ||
+    typeof s.nameLatin !== 'string' ||
+    typeof s.nameArabic !== 'string' ||
+    !Array.isArray(s.ayahs) ||
+    s.ayahs.length === 0
+  ) {
     return false;
   }
+  return s.ayahs.every(
+    (a) =>
+      a !== null &&
+      typeof a === 'object' &&
+      typeof (a as Record<string, unknown>).numberInSurah === 'number' &&
+      typeof (a as Record<string, unknown>).text === 'string' &&
+      ((a as Record<string, unknown>).text as string).trim().length > 0
+  );
+}
+
+export function isSurahAvailableOffline(surahNumber: number): boolean {
+  if (BUNDLED_SURAHS[String(surahNumber)]) return true;
+  return readCachedSurah(surahNumber) !== null;
 }
 
 export function getBundledJuz30Surahs(): SurahData[] {
@@ -33,11 +52,8 @@ function readCachedSurah(surahNumber: number): SurahData | null {
   try {
     const raw = window.localStorage.getItem(`${CACHE_PREFIX}${surahNumber}`);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as SurahData;
-    if (parsed && typeof parsed.number === 'number' && Array.isArray(parsed.ayahs)) {
-      return parsed;
-    }
-    return null;
+    const parsed: unknown = JSON.parse(raw);
+    return isValidCachedSurah(parsed) ? parsed : null;
   } catch {
     return null;
   }
@@ -48,6 +64,22 @@ function writeCachedSurah(surah: SurahData): void {
     window.localStorage.setItem(`${CACHE_PREFIX}${surah.number}`, JSON.stringify(surah));
   } catch {
     // Ignore storage quota errors
+  }
+}
+
+async function fetchWithTimeout(
+  url: string,
+  fetchFn: typeof fetch
+): Promise<Response> {
+  if (fetchFn !== fetch) {
+    return fetchFn(url);
+  }
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    return await fetchFn(url, { signal: controller.signal });
+  } finally {
+    window.clearTimeout(timer);
   }
 }
 
@@ -73,7 +105,7 @@ export async function fetchSurah(
   }
 
   const url = `https://api.alquran.cloud/v1/surah/${surahNumber}/quran-uthmani`;
-  const res = await fetchFn(url);
+  const res = await fetchWithTimeout(url, fetchFn);
   if (!res.ok) {
     throw new Error(`Gagal memuat surat ${surahNumber} (HTTP ${res.status})`);
   }

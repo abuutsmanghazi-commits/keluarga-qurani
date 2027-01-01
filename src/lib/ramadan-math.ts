@@ -90,13 +90,14 @@ export function getTotalPagesRead(member: FamilyMember): number {
 }
 
 export function getCompletedJuzCount(member: FamilyMember): number {
-  return Math.min(30, Math.floor(getTotalPagesRead(member) / PAGES_PER_JUZ));
+  const maxJuz = Math.max(30, (member.khatamTarget || 1) * 30);
+  return Math.min(maxJuz, Math.floor(getTotalPagesRead(member) / PAGES_PER_JUZ));
 }
 
 export function getCurrentJuzForMember(member: FamilyMember, ramadanDay: number): number {
   const completed = getCompletedJuzCount(member);
-  if (completed >= 30) return 30;
-  return Math.max(1, Math.min(30, completed > 0 ? completed + 1 : clampRamadanDay(ramadanDay)));
+  const juzInCurrentCycle = (completed % 30) + 1;
+  return completed > 0 ? juzInCurrentCycle : clampRamadanDay(ramadanDay);
 }
 
 export function buildFamilyTodaySummary(

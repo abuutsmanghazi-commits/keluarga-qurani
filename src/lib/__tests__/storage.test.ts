@@ -92,6 +92,86 @@ describe('family profile storage and backup validation', () => {
       JSON.stringify({ version: 1, activeMemberId: 'x', ramadanDay: 1, city: 'Jakarta', arabicFontSize: 'md', members: [] })
     );
     expect(emptyMembers.ok).toBe(false);
+
+    // Tampered nested structures & duplicate member IDs must be rejected
+    const badMutabaah = parseAndValidateBackup(
+      JSON.stringify({
+        version: 1,
+        activeMemberId: 'm1',
+        ramadanDay: 1,
+        city: 'Jakarta',
+        arabicFontSize: 'md',
+        members: [
+          {
+            id: 'm1',
+            name: 'Ayah',
+            role: 'ayah',
+            avatarColor: '#145346',
+            khatamTarget: 1,
+            mutabaahByDay: { '1': null },
+            murajaahLogs: [],
+            gameHistory: [],
+          },
+        ],
+      })
+    );
+    expect(badMutabaah.ok).toBe(false);
+
+    const badLogs = parseAndValidateBackup(
+      JSON.stringify({
+        version: 1,
+        activeMemberId: 'm1',
+        ramadanDay: 1,
+        city: 'Jakarta',
+        arabicFontSize: 'md',
+        members: [
+          {
+            id: 'm1',
+            name: 'Ayah',
+            role: 'ayah',
+            avatarColor: '#145346',
+            khatamTarget: 1,
+            mutabaahByDay: {},
+            murajaahLogs: [null],
+            gameHistory: [],
+          },
+        ],
+      })
+    );
+    expect(badLogs.ok).toBe(false);
+
+    const duplicateIds = parseAndValidateBackup(
+      JSON.stringify({
+        version: 1,
+        activeMemberId: 'dup',
+        ramadanDay: 1,
+        city: 'Jakarta',
+        arabicFontSize: 'md',
+        members: [
+          {
+            id: 'dup',
+            name: 'Ayah',
+            role: 'ayah',
+            avatarColor: '#145346',
+            khatamTarget: 1,
+            mutabaahByDay: {},
+            murajaahLogs: [],
+            gameHistory: [],
+          },
+          {
+            id: 'dup',
+            name: 'Ibu',
+            role: 'ibu',
+            avatarColor: '#B8862B',
+            khatamTarget: 1,
+            mutabaahByDay: {},
+            murajaahLogs: [],
+            gameHistory: [],
+          },
+        ],
+      })
+    );
+    expect(duplicateIds.ok).toBe(false);
   });
 
   it('falls back cleanly to initial state if localStorage contains corrupted JSON', () => {

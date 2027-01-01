@@ -146,14 +146,9 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
     setPhase('loading');
 
     const { surahNumbers, label } = resolveScope();
-    // Limit simultaneous network requests for large multi-surah Juz if needed
-    const boundedNumbers =
-      scopeType === 'juz' && surahNumbers.length > 8
-        ? surahNumbers.slice(0, 8)
-        : surahNumbers;
 
     const { surahs, offlineFallbackUsed, failedNumbers } =
-      await fetchSurahsForScope(boundedNumbers);
+      await fetchSurahsForScope(surahNumbers);
 
     if (surahs.length === 0) {
       setErrorMsg(
@@ -251,15 +246,17 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
     const score = records.filter((r) => r.isCorrect).length;
     const pct = Math.round((score / questions.length) * 100);
     const quality = pct >= 85 ? 'mutqin' : pct >= 60 ? 'lancar' : 'ulang';
-    const firstSurah = questions[0];
+    const firstMissed = records.find((r) => !r.isCorrect)?.question;
+    const targetQuestion = firstMissed ?? questions[0];
+    const targetMeta = getSurahMeta(targetQuestion.surahNumber);
     const { label } = resolveScope();
 
     addMurajaahLog({
-      surahNumber: firstSurah.surahNumber,
-      surahName: label,
+      surahNumber: targetQuestion.surahNumber,
+      surahName: targetMeta?.nameLatin ?? targetQuestion.surahName,
       pages: 1,
       quality,
-      note: `Latihan Game (${score}/${questions.length} benar)`,
+      note: `Latihan ${label} (${score}/${questions.length} benar)`,
       ramadanDay: state.ramadanDay,
     });
     setLoggedToMutabaah(true);
@@ -275,6 +272,13 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
         <p className="mt-1 text-xs text-[#526860]">
           Surat yang sudah dibuka akan tersimpan otomatis agar bisa dimainkan offline.
         </p>
+        <button
+          type="button"
+          onClick={() => setPhase('setup')}
+          className="mt-5 rounded-xl border border-[#DCE4DC] px-4 py-2 text-xs font-semibold text-[#526860] hover:bg-[#F6F8F5] hover:text-[#132520]"
+        >
+          Batal
+        </button>
       </div>
     );
   }
@@ -474,7 +478,7 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
                 ) : (
                   <>
                     <XCircle className="h-5 w-5" />
-                    <span>Belum tepat — mari murojaah ayat benarnya:</span>
+                    <span>Belum tepat — mari murajaah ayat benarnya:</span>
                   </>
                 )}
               </div>
@@ -574,25 +578,31 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
               Ayat yang Perlu Diulang ({missed.length})
             </h2>
             <div className="mt-3 space-y-3">
-              {missed.map((item, idx) => (
-                <div
-                  key={`miss_${idx}`}
-                  className="rounded-xl border border-[#DCE4DC] bg-[#F6F8F5] p-4"
-                >
-                  <div className="text-xs font-semibold text-[#B84233]">
-                    QS. {item.question.surahName}: {item.question.ayahNumber}
-                  </div>
-                  <p
-                    dir="rtl"
-                    lang="ar"
-                    className={`arabic-text ${arabicSizeClass} mt-2 text-right text-[#132520]`}
+              {missed.map((item, idx) => {
+                const displayAyahNumber =
+                  item.question.mode === 'sambung'
+                    ? item.question.ayahNumber + 1
+                    : item.question.ayahNumber;
+                return (
+                  <div
+                    key={`miss_${idx}`}
+                    className="rounded-xl border border-[#DCE4DC] bg-[#F6F8F5] p-4"
                   >
-                    {item.question.mode === 'sambung'
-                      ? item.question.correctAnswer
-                      : item.question.promptArabic}
-                  </p>
-                </div>
-              ))}
+                    <div className="text-xs font-semibold text-[#B84233]">
+                      QS. {item.question.surahName}: {displayAyahNumber}
+                    </div>
+                    <p
+                      dir="rtl"
+                      lang="ar"
+                      className={`arabic-text ${arabicSizeClass} mt-2 text-right text-[#132520]`}
+                    >
+                      {item.question.mode === 'sambung'
+                        ? item.question.correctAnswer
+                        : item.question.promptArabic}
+                    </p>
+                  </div>
+                );
+              })}
             </div>
           </section>
         )}

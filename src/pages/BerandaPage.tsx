@@ -98,7 +98,11 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({ onNavigate }) => {
 
   const isLastTenNights = state.ramadanDay >= 21;
   const pagesToday = todayEntry?.pagesRead ?? 0;
-  const khatamProgressPct = Math.min(100, Math.round((completedJuz / 30) * 100));
+  const targetTotalJuz = Math.max(30, activeMember.khatamTarget * 30);
+  const khatamProgressPct = Math.min(
+    100,
+    Math.round((completedJuz / targetTotalJuz) * 100)
+  );
 
   return (
     <div className="space-y-5">
@@ -259,7 +263,9 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({ onNavigate }) => {
 
           <div className="mt-4">
             <div className="flex items-center justify-between text-xs text-[#526860]">
-              <span>Progres Ramadan: {completedJuz} / 30 Juz</span>
+              <span>
+                Progres Ramadan: {completedJuz} / {targetTotalJuz} Juz
+              </span>
               <span className="font-semibold text-[#145346]">
                 {khatamProgressPct}%
               </span>

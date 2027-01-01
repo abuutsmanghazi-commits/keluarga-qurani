@@ -2,12 +2,33 @@ import { getFallbackTimingsForCity } from '../data/indonesia-cities';
 import type { PrayerTimings } from '../types/app';
 
 const PRAYER_CACHE_PREFIX = 'keluarga_qurani_prayer_v1_';
+const FETCH_TIMEOUT_MS = 8000;
+const HHMM_REGEX = /^\d{2}:\d{2}$/;
 
 function cleanTime(raw: string): string {
   const match = raw.match(/(\d{1,2}:\d{2})/);
   if (!match) return '00:00';
   const [h, m] = match[1].split(':');
   return `${h.padStart(2, '0')}:${m.padStart(2, '0')}`;
+}
+
+function isValidPrayerTimings(candidate: unknown): candidate is PrayerTimings {
+  if (!candidate || typeof candidate !== 'object') return false;
+  const t = candidate as Record<string, unknown>;
+  return (
+    typeof t.Imsak === 'string' &&
+    HHMM_REGEX.test(t.Imsak) &&
+    typeof t.Fajr === 'string' &&
+    HHMM_REGEX.test(t.Fajr) &&
+    typeof t.Dhuhr === 'string' &&
+    HHMM_REGEX.test(t.Dhuhr) &&
+    typeof t.Asr === 'string' &&
+    HHMM_REGEX.test(t.Asr) &&
+    typeof t.Maghrib === 'string' &&
+    HHMM_REGEX.test(t.Maghrib) &&
+    typeof t.Isha === 'string' &&
+    HHMM_REGEX.test(t.Isha)
+  );
 }
 
 function formatDateKey(date: Date): string {
@@ -24,6 +45,22 @@ function formatAladhanDate(date: Date): string {
   return `${d}-${m}-${y}`;
 }
 
+async function fetchWithTimeout(
+  url: string,
+  fetchFn: typeof fetch
+): Promise<Response> {
+  if (fetchFn !== fetch) {
+    return fetchFn(url);
+  }
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    return await fetchFn(url, { signal: controller.signal });
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 export async function fetchPrayerTimings(
   city: string,
   date: Date = new Date(),
@@ -35,8 +72,8 @@ export async function fetchPrayerTimings(
   try {
     const cached = window.localStorage.getItem(cacheKey);
     if (cached) {
-      const parsed = JSON.parse(cached) as PrayerTimings;
-      if (parsed && parsed.Imsak && parsed.Maghrib) {
+      const parsed: unknown = JSON.parse(cached);
+      if (isValidPrayerTimings(parsed)) {
         return { timings: parsed, source: 'cache' };
       }
     }
@@ -47,7 +84,7 @@ export async function fetchPrayerTimings(
   try {
     // Method 20 = KEMENAG Indonesia
     const url = `https://api.aladhan.com/v1/timingsByCity/${formatAladhanDate(date)}?city=${encodeURIComponent(safeCity)}&country=Indonesia&method=20`;
-    const res = await fetchFn(url);
+    const res = await fetchWithTimeout(url, fetchFn);
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}`);
     }
@@ -56,7 +93,16 @@ export async function fetchPrayerTimings(
       data?: { timings?: Record<string, string> };
     };
     const t = json.data?.timings;
-    if (json.code !== 200 || !t || !t.Imsak || !t.Maghrib) {
+    if (
+      json.code !== 200 ||
+      !t ||
+      !t.Imsak ||
+      !t.Fajr ||
+      !t.Dhuhr ||
+      !t.Asr ||
+      !t.Maghrib ||
+      !t.Isha
+    ) {
       throw new Error('Invalid timings payload');
     }
 

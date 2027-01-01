@@ -86,7 +86,7 @@ export const Layout: React.FC<LayoutProps> = ({
 
           <div className="flex items-center gap-1.5">
             <div
-              className="hidden items-center rounded-lg border border-[#DCE4DC] bg-[#F6F8F5] p-0.5 sm:flex"
+              className="flex items-center rounded-lg border border-[#DCE4DC] bg-[#F6F8F5] p-0.5"
               role="group"
               aria-label="Ukuran huruf Arab"
             >
@@ -95,7 +95,7 @@ export const Layout: React.FC<LayoutProps> = ({
                   key={fs.id}
                   type="button"
                   onClick={() => setArabicFontSize(fs.id)}
-                  className={`rounded-md px-2 py-1 text-xs font-semibold ${
+                  className={`rounded-md px-1.5 py-1 text-[11px] font-semibold sm:px-2 sm:text-xs ${
                     state.arabicFontSize === fs.id
                       ? 'bg-[#145346] text-white'
                       : 'text-[#526860] hover:text-[#132520]'

@@ -65,4 +65,26 @@ describe('hybrid 30-Juz Quran service', () => {
     expect(result.failedNumbers).toEqual([2]);
     expect(result.offlineFallbackUsed).toBe(true);
   });
+
+  it('rejects malformed cached surah ayahs and refetches cleanly', async () => {
+    window.localStorage.setItem(
+      'keluarga_qurani_surah_v1_2',
+      JSON.stringify({ number: 2, nameLatin: 'Al-Baqarah', nameArabic: 'البقرة', ayahs: [null] })
+    );
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        code: 200,
+        data: {
+          number: 2,
+          englishName: 'Al-Baqara',
+          name: 'سُورَةُ البَقَرَةِ',
+          ayahs: [{ numberInSurah: 1, text: 'الٓمٓ' }],
+        },
+      }),
+    });
+    const res = await fetchSurah(2, mockFetch as unknown as typeof fetch);
+    expect(res.source).toBe('network');
+    expect(res.data.ayahs[0].text).toBe('الٓمٓ');
+  });
 });

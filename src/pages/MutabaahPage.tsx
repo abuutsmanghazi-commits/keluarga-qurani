@@ -74,6 +74,10 @@ export const MutabaahPage: React.FC<MutabaahPageProps> = ({ onLaunchGame }) => {
   const [pagesInput, setPagesInput] = useState(2);
   const [quality, setQuality] = useState<MurajaahQuality>('lancar');
   const [note, setNote] = useState('');
+  const [logSavedMsg, setLogSavedMsg] = useState<string | null>(null);
+  const [customPagesDraft, setCustomPagesDraft] = useState(
+    String(activeMember.customPagesPerDay ?? '')
+  );
 
   const day = state.ramadanDay;
   const entry = activeMember.mutabaahByDay[day];
@@ -92,15 +96,24 @@ export const MutabaahPage: React.FC<MutabaahPageProps> = ({ onLaunchGame }) => {
   const handleAddLog = (e: React.FormEvent) => {
     e.preventDefault();
     const meta = getSurahMeta(surahNumber);
+    const surahLabel = meta?.nameLatin ?? `Surat ${surahNumber}`;
     addMurajaahLog({
       surahNumber,
-      surahName: meta?.nameLatin ?? `Surat ${surahNumber}`,
+      surahName: surahLabel,
       pages: pagesInput,
       quality,
       note,
       ramadanDay: day,
     });
     setNote('');
+    setLogSavedMsg(`Catatan QS. ${surahLabel} (${QUALITY_STYLES[quality].label}) tersimpan.`);
+  };
+
+  const handleApplyCustomPages = () => {
+    const parsed = Number(customPagesDraft);
+    if (Number.isFinite(parsed) && parsed >= 1) {
+      updateMemberKhatam(activeMember.khatamTarget, parsed);
+    }
   };
 
   return (
@@ -168,7 +181,10 @@ export const MutabaahPage: React.FC<MutabaahPageProps> = ({ onLaunchGame }) => {
               <button
                 key={target}
                 type="button"
-                onClick={() => updateMemberKhatam(target)}
+                onClick={() => {
+                  setCustomPagesDraft('');
+                  updateMemberKhatam(target);
+                }}
                 className={`flex-1 rounded-xl py-2 text-sm font-semibold ${
                   activeMember.khatamTarget === target &&
                   !activeMember.customPagesPerDay
@@ -179,6 +195,28 @@ export const MutabaahPage: React.FC<MutabaahPageProps> = ({ onLaunchGame }) => {
                 {target}x Khatam
               </button>
             ))}
+          </div>
+          <div className="mt-3 flex items-center gap-2">
+            <label htmlFor="custom-pages-input" className="text-xs text-[#526860]">
+              Atau target kustom:
+            </label>
+            <input
+              id="custom-pages-input"
+              type="number"
+              min={1}
+              max={100}
+              value={customPagesDraft}
+              onChange={(e) => setCustomPagesDraft(e.target.value)}
+              placeholder="hal/hari"
+              className="w-20 rounded-lg border border-[#DCE4DC] bg-[#F6F8F5] px-2.5 py-1 text-xs text-[#132520] outline-none focus:border-[#145346]"
+            />
+            <button
+              type="button"
+              onClick={handleApplyCustomPages}
+              className="rounded-lg border border-[#145346] px-2.5 py-1 text-xs font-semibold text-[#145346] hover:bg-[#EDF3EE]"
+            >
+              Terapkan
+            </button>
           </div>
           <p className="mt-2.5 text-xs text-[#526860]">
             Kebutuhan: <strong>{khatamPlan.pagesPerDay} halaman/hari</strong> (
@@ -352,6 +390,12 @@ export const MutabaahPage: React.FC<MutabaahPageProps> = ({ onLaunchGame }) => {
             />
           </div>
 
+          {logSavedMsg && (
+            <p className="rounded-xl bg-[#EDF7F2] px-3.5 py-2 text-xs font-medium text-[#145346]">
+              {logSavedMsg}
+            </p>
+          )}
+
           <button
             type="submit"
             className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#145346] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0F4036]"
@@ -384,7 +428,7 @@ export const MutabaahPage: React.FC<MutabaahPageProps> = ({ onLaunchGame }) => {
               >
                 <div>
                   <div className="font-semibold text-[#132520]">
-                    QS. {log.surahName}
+                    {log.surahName.startsWith('QS.') ? log.surahName : `QS. ${log.surahName}`}
                   </div>
                   {log.note && (
                     <p className="mt-0.5 text-xs text-[#526860]">{log.note}</p>
@@ -417,6 +461,40 @@ export const MutabaahPage: React.FC<MutabaahPageProps> = ({ onLaunchGame }) => {
           </div>
         )}
       </section>
+
+      {/* Riwayat Murajaah Terbaru (Mutqin, Lancar, Perlu Ulang) */}
+      {activeMember.murajaahLogs.length > 0 && (
+        <section className="rounded-2xl border border-[#DCE4DC] bg-white p-5">
+          <h2 className="font-editorial text-lg font-semibold text-[#132520]">
+            Riwayat Murajaah Terbaru ({activeMember.murajaahLogs.length})
+          </h2>
+          <div className="mt-3 space-y-2">
+            {activeMember.murajaahLogs.slice(0, 8).map((log) => (
+              <div
+                key={log.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F6F8F5] px-3.5 py-2.5 text-sm"
+              >
+                <div>
+                  <span className="font-semibold text-[#132520]">
+                    {log.surahName.startsWith('QS.') ? log.surahName : `QS. ${log.surahName}`}
+                  </span>
+                  <span className="ml-2 text-xs text-[#526860]">
+                    Hari {log.ramadanDay} • {log.pages} hal
+                  </span>
+                  {log.note && (
+                    <p className="text-xs text-[#526860]">{log.note}</p>
+                  )}
+                </div>
+                <span
+                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${QUALITY_STYLES[log.quality].badge}`}
+                >
+                  {QUALITY_STYLES[log.quality].label}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Kalender 30 Hari Ramadan */}
       <section className="rounded-2xl border border-[#DCE4DC] bg-white p-5">

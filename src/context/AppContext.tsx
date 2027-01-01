@@ -103,13 +103,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     },
 
     removeMember(memberId) {
-      let errorMsg: string | undefined;
-      setState((prev) => {
-        const res = deleteFamilyMember(prev, memberId);
-        errorMsg = res.error;
-        return res.state;
-      });
-      return errorMsg;
+      const check = deleteFamilyMember(state, memberId);
+      if (check.error) {
+        return check.error;
+      }
+      setState((prev) => deleteFamilyMember(prev, memberId).state);
+      return undefined;
     },
 
     updateMemberKhatam(khatamTarget, customPagesPerDay) {
@@ -172,7 +171,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           member.customPagesPerDay
         );
         const checkedSlots = Object.values(nextPrayers).filter(Boolean).length;
-        const computedPages = checkedSlots * plan.pagesPerPrayer;
+        const delta = nextChecked ? plan.pagesPerPrayer : -plan.pagesPerPrayer;
+        const nextPages = Math.max(0, (current.pagesRead || 0) + delta);
 
         return {
           ...member,
@@ -181,10 +181,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             [d]: {
               ...current,
               khatamPrayers: nextPrayers,
-              pagesRead: computedPages,
+              pagesRead: nextPages,
               checklist: {
                 ...current.checklist,
-                tilawah: checkedSlots > 0 ? true : current.checklist.tilawah,
+                tilawah: checkedSlots > 0 || nextPages > 0 ? true : current.checklist.tilawah,
               },
               updatedAt: new Date().toISOString(),
             },

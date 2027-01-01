@@ -98,6 +98,16 @@ describe('Ramadan math and family summary calculations', () => {
 
     expect(getCompletedJuzCount(member)).toBe(3);
 
+    // 2x Khatam target should allow completed juz count up to 60 (not capped at 30)
+    const twoXMember: FamilyMember = {
+      ...member,
+      khatamTarget: 2,
+      mutabaahByDay: {
+        1: makeDay(1, { pagesRead: 700 }),
+      },
+    };
+    expect(getCompletedJuzCount(twoXMember)).toBe(35);
+
     const summary = buildFamilyTodaySummary([member], 5);
     expect(summary).toHaveLength(1);
     expect(summary[0].memberName).toBe('Ayah');
