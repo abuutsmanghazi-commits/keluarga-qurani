@@ -1,32 +1,49 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Check,
   CheckCircle2,
   Gamepad2,
   Loader2,
+  Plus,
   Puzzle,
   RotateCcw,
   Search,
   Sparkles,
+  User,
+  Users,
+  Volume2,
   WifiOff,
   XCircle,
 } from 'lucide-react';
+import { AyahAudioButton } from '../components/AyahAudioButton';
 import { useApp } from '../context/AppContext';
 import { SURAH_META, getSurahMeta, getSurahsByJuz } from '../data/surah-meta';
+import { RECITERS } from '../lib/audio-service';
+import {
+  buildTurnSchedule,
+  summarizeFamilyResults,
+  type TurnPlayer,
+} from '../lib/family-turn';
 import { checkAnswer, generateQuestions } from '../lib/game-engine';
 import { fetchSurahsForScope } from '../lib/quran-service';
 import { getCurrentJuzForMember } from '../lib/ramadan-math';
+import { AVATAR_PALETTE } from '../lib/storage';
 import type {
   GameLaunchPreset,
   GameMode,
   GameQuestion,
+  ReciterId,
 } from '../types/app';
 
 type ScopeType = 'juz30' | 'juz' | 'surah' | 'ulang';
+type PlayStyle = 'solo' | 'family';
 
 interface AnswerRecord {
   question: GameQuestion;
   isCorrect: boolean;
   userAnswer: string;
+  playerId: string;
+  playerName: string;
 }
 
 const MODE_CARDS: Array<{
@@ -38,7 +55,7 @@ const MODE_CARDS: Array<{
   {
     id: 'sambung',
     title: 'Sambung Ayat',
-    desc: 'Lihat ayat pancingan, lalu pilih ayat lanjutan yang tepat.',
+    desc: 'Lihat atau dengar ayat pancingan, lalu pilih ayat lanjutan yang tepat.',
     icon: Sparkles,
   },
   {
@@ -50,7 +67,7 @@ const MODE_CARDS: Array<{
   {
     id: 'tebak_surat',
     title: 'Tebak Surat',
-    desc: 'Baca potongan ayat dan tebak nama surat asalnya.',
+    desc: 'Baca atau dengar potongan ayat dan tebak nama surat asalnya.',
     icon: Search,
   },
 ];
@@ -65,8 +82,13 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
     state,
     activeMember,
     arabicSizeClass,
+    reciterId,
+    setReciterId,
+    createMember,
     addMurajaahLog,
+    addMurajaahLogForMember,
     recordGameSession,
+    recordGameSessionForMember,
   } = useApp();
 
   const currentJuz = getCurrentJuzForMember(activeMember, state.ramadanDay);
@@ -76,6 +98,13 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
       .map((l) => l.surahNumber);
     return Array.from(new Set(nums));
   }, [activeMember.murajaahLogs]);
+
+  const [playStyle, setPlayStyle] = useState<PlayStyle>('solo');
+  const [selectedPlayerIds, setSelectedPlayerIds] = useState<string[]>(() =>
+    state.members.map((m) => m.id)
+  );
+  const [quickMemberName, setQuickMemberName] = useState('');
+  const [questionsPerPlayer, setQuestionsPerPlayer] = useState<number>(2);
 
   const [mode, setMode] = useState<GameMode>(preset?.mode ?? 'sambung');
   const [scopeType, setScopeType] = useState<ScopeType>(
@@ -89,19 +118,34 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
   );
   const [questionCount, setQuestionCount] = useState<number>(5);
 
-  const [phase, setPhase] = useState<'setup' | 'loading' | 'play' | 'result'>(
-    'setup'
-  );
+  const [phase, setPhase] = useState<
+    'setup' | 'loading' | 'handover' | 'play' | 'result'
+  >('setup');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [offlineNote, setOfflineNote] = useState<string | null>(null);
 
   const [questions, setQuestions] = useState<GameQuestion[]>([]);
+  const [turnSchedule, setTurnSchedule] = useState<TurnPlayer[]>([]);
+  const [activeFamilyPlayers, setActiveFamilyPlayers] = useState<TurnPlayer[]>([]);
   const [currentIdx, setCurrentIdx] = useState(0);
   const [records, setRecords] = useState<AnswerRecord[]>([]);
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
   const [assembledIndices, setAssembledIndices] = useState<number[]>([]);
   const [answeredCurrent, setAnsweredCurrent] = useState(false);
   const [loggedToMutabaah, setLoggedToMutabaah] = useState(false);
+
+  // Keep selectedPlayerIds synced with existing/newly added family members
+  useEffect(() => {
+    setSelectedPlayerIds((prev) => {
+      const existingIds = new Set(state.members.map((m) => m.id));
+      const kept = prev.filter((id) => existingIds.has(id));
+      const newlyAdded = state.members
+        .map((m) => m.id)
+        .filter((id) => !prev.includes(id));
+      const combined = [...kept, ...newlyAdded];
+      return combined.length > 0 ? combined : state.members.map((m) => m.id);
+    });
+  }, [state.members]);
 
   useEffect(() => {
     if (!preset) return;
@@ -112,6 +156,28 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
     setPhase('setup');
     onClearPreset?.();
   }, [preset, onClearPreset]);
+
+  const toggleFamilyPlayer = (memberId: string) => {
+    setSelectedPlayerIds((prev) =>
+      prev.includes(memberId)
+        ? prev.filter((id) => id !== memberId)
+        : [...prev, memberId]
+    );
+  };
+
+  const handleQuickAddMember = () => {
+    const trimmed = quickMemberName.trim();
+    if (!trimmed) return;
+    createMember({
+      name: trimmed,
+      role: state.members.length === 1 ? 'ibu' : 'anak',
+      avatarColor:
+        AVATAR_PALETTE[state.members.length % AVATAR_PALETTE.length],
+      khatamTarget: 1,
+    });
+    setQuickMemberName('');
+    setErrorMsg(null);
+  };
 
   const resolveScope = (): { surahNumbers: number[]; label: string } => {
     if (scopeType === 'juz30') {
@@ -143,10 +209,37 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
     setErrorMsg(null);
     setOfflineNote(null);
     setLoggedToMutabaah(false);
+
+    let playersForRun: TurnPlayer[] = [
+      {
+        id: activeMember.id,
+        name: activeMember.name,
+        avatarColor: activeMember.avatarColor,
+      },
+    ];
+    let targetTotalQuestions = questionCount;
+
+    if (playStyle === 'family') {
+      const picked = state.members
+        .filter((m) => selectedPlayerIds.includes(m.id))
+        .map((m) => ({
+          id: m.id,
+          name: m.name,
+          avatarColor: m.avatarColor,
+        }));
+      if (picked.length < 2) {
+        setErrorMsg(
+          'Pilih minimal 2 anggota keluarga untuk mode bergiliran, atau tambahkan anggota keluarga baru di atas.'
+        );
+        return;
+      }
+      playersForRun = picked;
+      targetTotalQuestions = picked.length * questionsPerPlayer;
+    }
+
     setPhase('loading');
 
     const { surahNumbers, label } = resolveScope();
-
     const { surahs, offlineFallbackUsed, failedNumbers } =
       await fetchSurahsForScope(surahNumbers);
 
@@ -167,7 +260,7 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
     const generated = generateQuestions({
       mode,
       surahs,
-      count: questionCount,
+      count: targetTotalQuestions,
     });
 
     if (generated.length === 0) {
@@ -178,16 +271,32 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
       return;
     }
 
+    const schedule =
+      playStyle === 'family'
+        ? buildTurnSchedule(
+            playersForRun,
+            Math.ceil(generated.length / playersForRun.length)
+          ).slice(0, generated.length)
+        : generated.map(() => playersForRun[0]);
+
     setQuestions(generated);
+    setTurnSchedule(schedule);
+    setActiveFamilyPlayers(playersForRun);
     setCurrentIdx(0);
     setRecords([]);
     setSelectedOption(null);
     setAssembledIndices([]);
     setAnsweredCurrent(false);
-    setPhase('play');
+    setPhase(playStyle === 'family' ? 'handover' : 'play');
   };
 
   const currentQuestion = questions[currentIdx];
+  const currentTurnPlayer =
+    turnSchedule[currentIdx] ?? {
+      id: activeMember.id,
+      name: activeMember.name,
+      avatarColor: activeMember.avatarColor,
+    };
 
   const handleSelectOption = (optionLabel: string) => {
     if (!currentQuestion || answeredCurrent) return;
@@ -196,7 +305,13 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
     setAnsweredCurrent(true);
     setRecords((prev) => [
       ...prev,
-      { question: currentQuestion, isCorrect, userAnswer: optionLabel },
+      {
+        question: currentQuestion,
+        isCorrect,
+        userAnswer: optionLabel,
+        playerId: currentTurnPlayer.id,
+        playerName: currentTurnPlayer.name,
+      },
     ]);
   };
 
@@ -211,6 +326,8 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
         question: currentQuestion,
         isCorrect,
         userAnswer: answerChunks.join(' '),
+        playerId: currentTurnPlayer.id,
+        playerName: currentTurnPlayer.name,
       },
     ]);
   };
@@ -221,35 +338,98 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
       setSelectedOption(null);
       setAssembledIndices([]);
       setAnsweredCurrent(false);
+      if (playStyle === 'family') {
+        setPhase('handover');
+      }
       return;
     }
 
-    const score = records.filter((r) => r.isCorrect).length;
-    const missedSurahNumbers = Array.from(
-      new Set(records.filter((r) => !r.isCorrect).map((r) => r.question.surahNumber))
-    );
     const { label } = resolveScope();
 
-    recordGameSession({
-      mode,
-      scopeLabel: label,
-      score,
-      total: questions.length,
-      ramadanDay: state.ramadanDay,
-      missedSurahNumbers,
-    });
+    if (playStyle === 'family') {
+      const summary = summarizeFamilyResults(
+        activeFamilyPlayers,
+        records.map((r) => ({
+          playerId: r.playerId,
+          isCorrect: r.isCorrect,
+          surahNumber: r.question.surahNumber,
+        }))
+      );
+      for (const p of summary.perPlayer) {
+        if (p.total > 0) {
+          recordGameSessionForMember(p.playerId, {
+            mode,
+            scopeLabel: `${label} (Keluarga)`,
+            score: p.score,
+            total: p.total,
+            ramadanDay: state.ramadanDay,
+            missedSurahNumbers: p.missedSurahNumbers,
+          });
+        }
+      }
+    } else {
+      const score = records.filter((r) => r.isCorrect).length;
+      const missedSurahNumbers = Array.from(
+        new Set(
+          records.filter((r) => !r.isCorrect).map((r) => r.question.surahNumber)
+        )
+      );
+      recordGameSession({
+        mode,
+        scopeLabel: label,
+        score,
+        total: questions.length,
+        ramadanDay: state.ramadanDay,
+        missedSurahNumbers,
+      });
+    }
+
     setPhase('result');
   };
 
   const handleLogToMutabaah = () => {
     if (loggedToMutabaah || questions.length === 0) return;
+    const { label } = resolveScope();
+
+    if (playStyle === 'family') {
+      const summary = summarizeFamilyResults(
+        activeFamilyPlayers,
+        records.map((r) => ({
+          playerId: r.playerId,
+          isCorrect: r.isCorrect,
+          surahNumber: r.question.surahNumber,
+        }))
+      );
+      for (const p of summary.perPlayer) {
+        if (p.total === 0) continue;
+        const quality =
+          p.accuracyPercent >= 85
+            ? 'mutqin'
+            : p.accuracyPercent >= 60
+              ? 'lancar'
+              : 'ulang';
+        const targetSurahNum =
+          p.missedSurahNumbers[0] ?? questions[0].surahNumber;
+        const targetMeta = getSurahMeta(targetSurahNum);
+        addMurajaahLogForMember(p.playerId, {
+          surahNumber: targetSurahNum,
+          surahName: targetMeta?.nameLatin ?? questions[0].surahName,
+          pages: 1,
+          quality,
+          note: `Main Keluarga ${label} (${p.score}/${p.total} benar)`,
+          ramadanDay: state.ramadanDay,
+        });
+      }
+      setLoggedToMutabaah(true);
+      return;
+    }
+
     const score = records.filter((r) => r.isCorrect).length;
     const pct = Math.round((score / questions.length) * 100);
     const quality = pct >= 85 ? 'mutqin' : pct >= 60 ? 'lancar' : 'ulang';
     const firstMissed = records.find((r) => !r.isCorrect)?.question;
     const targetQuestion = firstMissed ?? questions[0];
     const targetMeta = getSurahMeta(targetQuestion.surahNumber);
-    const { label } = resolveScope();
 
     addMurajaahLog({
       surahNumber: targetQuestion.surahNumber,
@@ -283,6 +463,48 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
     );
   }
 
+  // Handover screen for Family Pass-and-Play Mode
+  if (phase === 'handover' && currentQuestion) {
+    return (
+      <section className="rounded-3xl border border-[#DCE4DC] bg-white p-7 text-center shadow-sm">
+        <div
+          className="mx-auto flex h-16 w-16 items-center justify-center rounded-full text-xl font-bold text-white shadow-sm"
+          style={{ backgroundColor: currentTurnPlayer.avatarColor }}
+        >
+          {currentTurnPlayer.name.slice(0, 2).toUpperCase()}
+        </div>
+
+        <p className="mt-4 text-xs font-semibold text-[#526860]">
+          Soal {currentIdx + 1} dari {questions.length}
+        </p>
+        <h1 className="mt-1 font-editorial text-2xl font-bold text-[#132520]">
+          Giliran {currentTurnPlayer.name}
+        </h1>
+        <p className="mx-auto mt-2 max-w-sm text-sm text-[#526860]">
+          Serahkan perangkat ke <strong>{currentTurnPlayer.name}</strong>, lalu
+          ketuk tombol di bawah agar ayat tidak terlihat sebelum gilirannya.
+        </p>
+
+        <div className="mt-6 flex flex-wrap justify-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setPhase('play')}
+            className="rounded-xl bg-[#145346] px-6 py-3 text-sm font-semibold text-white hover:bg-[#0F4036]"
+          >
+            Siap, Buka Soal!
+          </button>
+          <button
+            type="button"
+            onClick={() => setPhase('setup')}
+            className="rounded-xl border border-[#DCE4DC] px-4 py-3 text-sm font-medium text-[#526860] hover:bg-[#F6F8F5]"
+          >
+            Keluar
+          </button>
+        </div>
+      </section>
+    );
+  }
+
   if (phase === 'play' && currentQuestion) {
     const lastRecord = answeredCurrent ? records[records.length - 1] : null;
     const progressPct = Math.round(((currentIdx + 1) / questions.length) * 100);
@@ -296,7 +518,7 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
           </div>
         )}
 
-        <div className="flex items-center justify-between text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
           <button
             type="button"
             onClick={() => setPhase('setup')}
@@ -304,9 +526,23 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
           >
             Kembali ke pengaturan
           </button>
-          <span className="font-semibold text-[#145346]">
-            Soal {currentIdx + 1} / {questions.length}
-          </span>
+
+          <div className="flex items-center gap-2.5">
+            {playStyle === 'family' && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE4DC] bg-white py-1 pl-1.5 pr-3 text-xs font-semibold text-[#132520]">
+                <span
+                  className="flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold text-white"
+                  style={{ backgroundColor: currentTurnPlayer.avatarColor }}
+                >
+                  {currentTurnPlayer.name.slice(0, 2).toUpperCase()}
+                </span>
+                Giliran {currentTurnPlayer.name}
+              </span>
+            )}
+            <span className="font-semibold text-[#145346]">
+              Soal {currentIdx + 1} / {questions.length}
+            </span>
+          </div>
         </div>
 
         <div className="h-2 w-full overflow-hidden rounded-full bg-[#DCE4DC]">
@@ -317,9 +553,21 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
         </div>
 
         <section className="rounded-2xl border border-[#DCE4DC] bg-white p-5 sm:p-6">
-          <p className="text-xs font-semibold text-[#526860]">
-            {currentQuestion.promptHint}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-[#526860]">
+              {currentQuestion.promptHint}
+            </p>
+            <AyahAudioButton
+              surahNumber={currentQuestion.surahNumber}
+              ayahNumber={currentQuestion.ayahNumber}
+              reciterId={reciterId}
+              label={
+                currentQuestion.mode === 'susun'
+                  ? 'Dengar Murottal (Bantuan)'
+                  : 'Putar Murottal Ayat'
+              }
+            />
+          </div>
 
           {currentQuestion.mode !== 'susun' && (
             <div
@@ -469,17 +717,34 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
                   : 'border-[#B84233]/30 bg-[#FDF2F0] text-[#B84233]'
               }`}
             >
-              <div className="flex items-center gap-2 font-semibold">
-                {lastRecord.isCorrect ? (
-                  <>
-                    <CheckCircle2 className="h-5 w-5" />
-                    <span>Masya Allah, tepat!</span>
-                  </>
-                ) : (
-                  <>
-                    <XCircle className="h-5 w-5" />
-                    <span>Belum tepat — mari murajaah ayat benarnya:</span>
-                  </>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-semibold">
+                  {lastRecord.isCorrect ? (
+                    <>
+                      <CheckCircle2 className="h-5 w-5" />
+                      <span>
+                        Masya Allah, tepat
+                        {playStyle === 'family'
+                          ? `, ${currentTurnPlayer.name}!`
+                          : '!'}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <XCircle className="h-5 w-5" />
+                      <span>Belum tepat — mari murajaah ayat benarnya:</span>
+                    </>
+                  )}
+                </div>
+
+                {currentQuestion.mode === 'sambung' && (
+                  <AyahAudioButton
+                    surahNumber={currentQuestion.surahNumber}
+                    ayahNumber={currentQuestion.ayahNumber + 1}
+                    reciterId={reciterId}
+                    label="Dengar Ayat Lanjutan"
+                    compact
+                  />
                 )}
               </div>
 
@@ -506,8 +771,12 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
                   className="rounded-xl bg-[#145346] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#0F4036]"
                 >
                   {currentIdx + 1 < questions.length
-                    ? 'Soal Berikutnya'
-                    : 'Lihat Hasil'}
+                    ? playStyle === 'family'
+                      ? 'Giliran Berikutnya'
+                      : 'Soal Berikutnya'
+                    : playStyle === 'family'
+                      ? 'Lihat Hasil Keluarga'
+                      : 'Lihat Hasil'}
                 </button>
               </div>
             </div>
@@ -521,28 +790,101 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
     const score = records.filter((r) => r.isCorrect).length;
     const pct = Math.round((score / Math.max(1, questions.length)) * 100);
     const missed = records.filter((r) => !r.isCorrect);
+    const familySummary =
+      playStyle === 'family'
+        ? summarizeFamilyResults(
+            activeFamilyPlayers,
+            records.map((r) => ({
+              playerId: r.playerId,
+              isCorrect: r.isCorrect,
+              surahNumber: r.question.surahNumber,
+            }))
+          )
+        : null;
 
     return (
       <div className="space-y-5">
         <section className="rounded-2xl border border-[#DCE4DC] bg-white p-6 text-center">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EDF3EE] text-[#145346]">
-            <Gamepad2 className="h-7 w-7" />
+            {playStyle === 'family' ? (
+              <Users className="h-7 w-7" />
+            ) : (
+              <Gamepad2 className="h-7 w-7" />
+            )}
           </div>
           <h1 className="mt-3 font-editorial text-2xl font-bold text-[#132520]">
-            Alhamdulillah, Latihan Selesai
+            {playStyle === 'family'
+              ? 'Hasil Main Bersama Keluarga'
+              : 'Alhamdulillah, Latihan Selesai'}
           </h1>
           <p className="mt-1 text-sm text-[#526860]">
-            Skor {activeMember.name}:{' '}
-            <strong className="text-[#145346]">
-              {score} dari {questions.length} soal benar ({pct}%)
-            </strong>
+            {playStyle === 'family' && familySummary ? (
+              <>
+                Skor Kebersamaan Keluarga:{' '}
+                <strong className="text-[#145346]">
+                  {familySummary.totalCorrect} dari {familySummary.totalQuestions}{' '}
+                  soal benar ({familySummary.accuracyPercent}%)
+                </strong>
+              </>
+            ) : (
+              <>
+                Skor {activeMember.name}:{' '}
+                <strong className="text-[#145346]">
+                  {score} dari {questions.length} soal benar ({pct}%)
+                </strong>
+              </>
+            )}
           </p>
+
+          {playStyle === 'family' && familySummary && (
+            <div
+              data-testid="family-result-board"
+              className="mt-5 grid gap-3 text-left sm:grid-cols-2"
+            >
+              {familySummary.perPlayer.map((p) => (
+                <div
+                  key={p.playerId}
+                  className="rounded-xl border border-[#DCE4DC] bg-[#F6F8F5] p-3.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <span
+                        className="flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold text-white"
+                        style={{ backgroundColor: p.avatarColor }}
+                      >
+                        {p.playerName.slice(0, 2).toUpperCase()}
+                      </span>
+                      <div>
+                        <div className="font-semibold text-[#132520]">
+                          {p.playerName}
+                        </div>
+                        <div className="text-xs text-[#526860]">
+                          {p.score} / {p.total} soal tepat
+                        </div>
+                      </div>
+                    </div>
+                    <span className="rounded-lg bg-white px-2.5 py-1 text-xs font-semibold text-[#145346]">
+                      {p.accuracyPercent}%
+                    </span>
+                  </div>
+                  <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-white">
+                    <div
+                      className="h-full rounded-full bg-[#1B7A56]"
+                      style={{ width: `${p.accuracyPercent}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
 
           <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
             {loggedToMutabaah ? (
               <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#EDF7F2] px-4 py-2.5 text-sm font-semibold text-[#145346]">
                 <CheckCircle2 className="h-4 w-4" />
-                Tercatat ke Mutaba'ah hari ini
+                {playStyle === 'family'
+                  ? "Tercatat ke Mutaba'ah semua pemain"
+                  : "Tercatat ke Mutaba'ah hari ini"}
               </span>
             ) : (
               <button
@@ -550,7 +892,9 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
                 onClick={handleLogToMutabaah}
                 className="rounded-xl bg-[#145346] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0F4036]"
               >
-                Catat ke Mutaba'ah Hari Ini
+                {playStyle === 'family'
+                  ? "Catat ke Mutaba'ah Semua Pemain"
+                  : "Catat ke Mutaba'ah Hari Ini"}
               </button>
             )}
 
@@ -575,7 +919,7 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
         {missed.length > 0 && (
           <section className="rounded-2xl border border-[#DCE4DC] bg-white p-5">
             <h2 className="font-editorial text-lg font-semibold text-[#132520]">
-              Ayat yang Perlu Diulang ({missed.length})
+              Ayat yang Perlu Diulang Bersama ({missed.length})
             </h2>
             <div className="mt-3 space-y-3">
               {missed.map((item, idx) => {
@@ -588,8 +932,22 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
                     key={`miss_${idx}`}
                     className="rounded-xl border border-[#DCE4DC] bg-[#F6F8F5] p-4"
                   >
-                    <div className="text-xs font-semibold text-[#B84233]">
-                      QS. {item.question.surahName}: {displayAyahNumber}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-xs font-semibold text-[#B84233]">
+                        QS. {item.question.surahName}: {displayAyahNumber}
+                        {playStyle === 'family' && (
+                          <span className="ml-2 font-normal text-[#526860]">
+                            (Giliran {item.playerName})
+                          </span>
+                        )}
+                      </div>
+                      <AyahAudioButton
+                        surahNumber={item.question.surahNumber}
+                        ayahNumber={displayAyahNumber}
+                        reciterId={reciterId}
+                        label="Dengar Ayat"
+                        compact
+                      />
                     </div>
                     <p
                       dir="rtl"
@@ -618,8 +976,8 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
           Game Murajaah Al-Qur'an
         </h1>
         <p className="mt-1 text-sm text-[#526860]">
-          Kuatkan hafalan bersama keluarga lewat 3 mode latihan. Juz 30 selalu siap
-          offline, 30 Juz lengkap otomatis tersimpan setelah dibuka.
+          Kuatkan hafalan sendiri atau main bergiliran sekeluarga, lengkap dengan
+          audio murottal per ayat.
         </p>
       </div>
 
@@ -628,6 +986,90 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
           {errorMsg}
         </div>
       )}
+
+      {/* Play Style: Solo vs Bergiliran Sekeluarga */}
+      <section className="rounded-2xl border border-[#DCE4DC] bg-white p-4">
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => setPlayStyle('solo')}
+            className={`flex items-center justify-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-colors ${
+              playStyle === 'solo'
+                ? 'bg-[#145346] text-white'
+                : 'bg-[#F6F8F5] text-[#526860] hover:text-[#132520]'
+            }`}
+          >
+            <User className="h-4 w-4" />
+            Main Sendiri ({activeMember.name})
+          </button>
+          <button
+            type="button"
+            onClick={() => setPlayStyle('family')}
+            className={`flex items-center justify-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-colors ${
+              playStyle === 'family'
+                ? 'bg-[#145346] text-white'
+                : 'bg-[#F6F8F5] text-[#526860] hover:text-[#132520]'
+            }`}
+          >
+            <Users className="h-4 w-4" />
+            Bergiliran Sekeluarga
+          </button>
+        </div>
+
+        {playStyle === 'family' && (
+          <div className="mt-4 space-y-3 border-t border-[#DCE4DC] pt-4">
+            <div>
+              <span className="text-xs font-semibold text-[#132520]">
+                Pilih Pemain (minimal 2 anggota)
+              </span>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {state.members.map((member) => {
+                  const selected = selectedPlayerIds.includes(member.id);
+                  return (
+                    <button
+                      key={member.id}
+                      type="button"
+                      onClick={() => toggleFamilyPlayer(member.id)}
+                      className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-sm font-medium transition-colors ${
+                        selected
+                          ? 'border-[#145346] bg-[#EDF3EE] text-[#145346]'
+                          : 'border-[#DCE4DC] bg-white text-[#526860]'
+                      }`}
+                    >
+                      <span
+                        className="flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold text-white"
+                        style={{ backgroundColor: member.avatarColor }}
+                      >
+                        {member.name.slice(0, 2).toUpperCase()}
+                      </span>
+                      <span>{member.name}</span>
+                      {selected && <Check className="h-3.5 w-3.5" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={quickMemberName}
+                onChange={(e) => setQuickMemberName(e.target.value)}
+                placeholder="Nama anggota baru (mis. Ibu, Kakak)"
+                className="min-w-[200px] flex-1 rounded-xl border border-[#DCE4DC] bg-[#F6F8F5] px-3 py-2 text-xs text-[#132520] outline-none focus:border-[#145346]"
+              />
+              <button
+                type="button"
+                onClick={handleQuickAddMember}
+                className="inline-flex items-center gap-1 rounded-xl border border-[#145346] bg-white px-3 py-2 text-xs font-semibold text-[#145346] hover:bg-[#EDF3EE]"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Tambah Cepat
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
 
       {/* Mode Selection */}
       <section className="grid gap-3 sm:grid-cols-3">
@@ -665,8 +1107,8 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
         })}
       </section>
 
-      {/* Scope & Question count */}
-      <section className="rounded-2xl border border-[#DCE4DC] bg-white p-5 space-y-4">
+      {/* Scope, Qari & Question count */}
+      <section className="space-y-4 rounded-2xl border border-[#DCE4DC] bg-white p-5">
         <div>
           <span className="block text-sm font-semibold text-[#132520]">
             Pilih Cakupan Hafalan
@@ -747,25 +1189,66 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
           </div>
         )}
 
-        <div>
-          <span className="block text-sm font-semibold text-[#132520]">
-            Jumlah Soal
-          </span>
-          <div className="mt-2 flex gap-2">
-            {[5, 10, 15].map((n) => (
-              <button
-                key={n}
-                type="button"
-                onClick={() => setQuestionCount(n)}
-                className={`rounded-xl px-4 py-2 text-sm font-semibold ${
-                  questionCount === n
-                    ? 'bg-[#B8862B] text-white'
-                    : 'border border-[#DCE4DC] bg-[#F6F8F5] text-[#526860]'
-                }`}
-              >
-                {n} Soal
-              </button>
-            ))}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label
+              htmlFor="game-reciter-select"
+              className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-[#132520]"
+            >
+              <Volume2 className="h-4 w-4 text-[#145346]" />
+              Pilih Qari Murottal
+            </label>
+            <select
+              id="game-reciter-select"
+              value={reciterId}
+              onChange={(e) => setReciterId(e.target.value as ReciterId)}
+              className="w-full rounded-xl border border-[#DCE4DC] bg-[#F6F8F5] px-3 py-2.5 text-sm text-[#132520] outline-none focus:border-[#145346]"
+            >
+              {RECITERS.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name} — {r.styleNote}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <span className="block text-sm font-semibold text-[#132520]">
+              {playStyle === 'family' ? 'Soal per Pemain' : 'Jumlah Soal'}
+            </span>
+            <div className="mt-1.5 flex gap-2">
+              {(playStyle === 'family' ? [2, 3, 5] : [5, 10, 15]).map((n) => {
+                const active =
+                  playStyle === 'family'
+                    ? questionsPerPlayer === n
+                    : questionCount === n;
+                return (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() =>
+                      playStyle === 'family'
+                        ? setQuestionsPerPlayer(n)
+                        : setQuestionCount(n)
+                    }
+                    className={`flex-1 rounded-xl px-3 py-2.5 text-sm font-semibold ${
+                      active
+                        ? 'bg-[#B8862B] text-white'
+                        : 'border border-[#DCE4DC] bg-[#F6F8F5] text-[#526860]'
+                    }`}
+                  >
+                    {n} {playStyle === 'family' ? '/orang' : 'Soal'}
+                  </button>
+                );
+              })}
+            </div>
+            {playStyle === 'family' && (
+              <p className="mt-1 text-xs text-[#526860]">
+                Total{' '}
+                {Math.max(0, selectedPlayerIds.length) * questionsPerPlayer}{' '}
+                soal bergiliran untuk {selectedPlayerIds.length} pemain.
+              </p>
+            )}
           </div>
         </div>
 

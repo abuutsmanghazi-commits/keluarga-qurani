@@ -6,6 +6,7 @@ import type {
   FamilyMember,
   MemberRole,
 } from '../types/app';
+import { DEFAULT_RECITER_ID, isValidReciterId } from './audio-service';
 import { clampRamadanDay } from './ramadan-math';
 
 export const STORAGE_KEY = 'keluarga_qurani_v1';
@@ -88,6 +89,7 @@ export function createInitialState(): AppState {
     ramadanDay: 1,
     city: 'Jakarta',
     arabicFontSize: 'md',
+    reciterId: DEFAULT_RECITER_ID,
     members: [defaultMember],
   };
 }
@@ -337,6 +339,9 @@ export function parseAndValidateBackup(
         ? parsed.city.trim()
         : 'Jakarta',
     arabicFontSize: fontSize,
+    reciterId: isValidReciterId(parsed.reciterId)
+      ? parsed.reciterId
+      : DEFAULT_RECITER_ID,
     members,
   };
 

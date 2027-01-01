@@ -8,6 +8,7 @@ import {
   parseAndValidateBackup,
   saveAppState,
 } from '../lib/storage';
+import { DEFAULT_RECITER_ID } from '../lib/audio-service';
 import { calculateKhatamPlan, clampRamadanDay } from '../lib/ramadan-math';
 import type {
   AppState,
@@ -18,6 +19,7 @@ import type {
   MemberRole,
   MurajaahQuality,
   PrayerSlot,
+  ReciterId,
 } from '../types/app';
 
 interface AppContextValue {
@@ -37,6 +39,8 @@ interface AppContextValue {
   setRamadanDay: (day: number) => void;
   setCity: (city: string) => void;
   setArabicFontSize: (size: ArabicFontSize) => void;
+  reciterId: ReciterId;
+  setReciterId: (reciterId: ReciterId) => void;
   toggleChecklistItem: (day: number, key: keyof DailyChecklist) => void;
   toggleKhatamPrayer: (day: number, slot: PrayerSlot) => void;
   setDailyPagesRead: (day: number, pages: number) => void;
@@ -48,8 +52,23 @@ interface AppContextValue {
     note: string;
     ramadanDay?: number;
   }) => void;
+  addMurajaahLogForMember: (
+    memberId: string,
+    input: {
+      surahNumber: number;
+      surahName: string;
+      pages: number;
+      quality: MurajaahQuality;
+      note: string;
+      ramadanDay?: number;
+    }
+  ) => void;
   updateMurajaahQuality: (logId: string, quality: MurajaahQuality) => void;
   recordGameSession: (session: Omit<GameSessionResult, 'id' | 'playedAt'>) => void;
+  recordGameSessionForMember: (
+    memberId: string,
+    session: Omit<GameSessionResult, 'id' | 'playedAt'>
+  ) => void;
   getBackupString: () => string;
   restoreBackupString: (raw: string) => { ok: true } | { ok: false; error: string };
 }
@@ -76,6 +95,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ? 'arabic-size-lg'
         : 'arabic-size-md';
 
+  const updateMemberById = (
+    memberId: string,
+    updater: (member: FamilyMember) => FamilyMember
+  ) => {
+    setState((prev) => ({
+      ...prev,
+      members: prev.members.map((m) => (m.id === memberId ? updater(m) : m)),
+    }));
+  };
+
   const updateActiveMember = (updater: (member: FamilyMember) => FamilyMember) => {
     setState((prev) => ({
       ...prev,
@@ -85,10 +114,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }));
   };
 
+  const reciterId: ReciterId = state.reciterId ?? DEFAULT_RECITER_ID;
+
   const value: AppContextValue = {
     state,
     activeMember,
     arabicSizeClass,
+    reciterId,
 
     selectMember(memberId) {
       setState((prev) =>
@@ -134,6 +166,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setArabicFontSize(size) {
       setState((prev) => ({ ...prev, arabicFontSize: size }));
+    },
+
+    setReciterId(nextReciterId) {
+      setState((prev) => ({ ...prev, reciterId: nextReciterId }));
     },
 
     toggleChecklistItem(day, key) {
@@ -217,8 +253,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     },
 
     addMurajaahLog(input) {
+      value.addMurajaahLogForMember(state.activeMemberId, input);
+    },
+
+    addMurajaahLogForMember(memberId, input) {
       const d = clampRamadanDay(input.ramadanDay ?? state.ramadanDay);
-      updateActiveMember((member) => {
+      updateMemberById(memberId, (member) => {
         const newLog = {
           id: `log_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
           ramadanDay: d,
@@ -259,12 +299,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     },
 
     recordGameSession(session) {
-      updateActiveMember((member) => ({
+      value.recordGameSessionForMember(state.activeMemberId, session);
+    },
+
+    recordGameSessionForMember(memberId, session) {
+      updateMemberById(memberId, (member) => ({
         ...member,
         gameHistory: [
           {
             ...session,
-            id: `game_${Date.now().toString(36)}`,
+            id: `game_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
             playedAt: new Date().toISOString(),
           },
           ...member.gameHistory.slice(0, 49),

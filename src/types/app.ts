@@ -1,5 +1,6 @@
 export type MemberRole = 'ayah' | 'ibu' | 'anak' | 'lainnya';
 export type ArabicFontSize = 'sm' | 'md' | 'lg';
+export type ReciterId = 'alafasy' | 'husary' | 'sudais';
 export type MurajaahQuality = 'mutqin' | 'lancar' | 'ulang';
 export type GameMode = 'sambung' | 'susun' | 'tebak_surat';
 export type NavTab = 'beranda' | 'game' | 'mutabaah' | 'doa';
@@ -86,6 +87,7 @@ export interface AppState {
   ramadanDay: number;
   city: string;
   arabicFontSize: ArabicFontSize;
+  reciterId?: ReciterId;
   members: FamilyMember[];
 }
 
