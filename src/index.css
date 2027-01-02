@@ -114,6 +114,14 @@ body {
   border-radius: 4px;
 }
 
+@font-face {
+  font-family: 'LPMQ IsepMisbah';
+  src:
+    local('LPMQ IsepMisbah'),
+    url('https://cdn.jsdelivr.net/gh/quran/quran.com-frontend-next@master/public/fonts/quran/hafs/uthmanic_hafs/UthmanicHafs1Ver18.woff2') format('woff2');
+  font-display: swap;
+}
+
 .arabic-text {
   font-family: 'Amiri Quran', 'Scheherazade New', 'Amiri', 'Traditional Arabic', serif;
   direction: rtl;
@@ -121,6 +129,15 @@ body {
   line-height: 2.25;
   letter-spacing: 0;
   font-feature-settings: "liga" 1, "calt" 1;
+}
+
+.mushaf-font-madinah {
+  font-family: 'Amiri Quran', 'KFGQPC Uthmanic Script HAFS', 'Scheherazade New', serif;
+}
+
+.mushaf-font-lpmq {
+  font-family: 'LPMQ IsepMisbah', 'Scheherazade New', 'Noto Naskh Arabic', serif;
+  line-height: 2.45;
 }
 
 .arabic-size-sm {

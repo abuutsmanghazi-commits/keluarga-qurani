@@ -53,6 +53,17 @@ describe('Khatam per-page, Mushaf Madinah 30 Juz, Makhraj diagram, Dua per-word 
       expect(screen.getByTestId('mushaf-sheet')).toHaveTextContent('Al-Fatihah');
     });
 
+    // Official font switcher (Madinah Utsmani vs LPMQ Kemenag) & legal source badge
+    const lpmqBtn = screen.getByRole('button', { name: /lpmq kemenag/i });
+    fireEvent.click(lpmqBtn);
+    expect(lpmqBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('mushaf-legal-attribution')).toHaveTextContent(
+      /tanzil\.net/i
+    );
+    expect(screen.getByTestId('mushaf-legal-attribution')).toHaveTextContent(
+      /kemenag ri/i
+    );
+
     fireEvent.click(
       screen.getByRole('button', { name: /tandai selesai baca hal\. 1/i })
     );

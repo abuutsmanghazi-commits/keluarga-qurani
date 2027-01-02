@@ -11,6 +11,7 @@ import {
   Moon,
   Pause,
   Play,
+  ShieldCheck,
   Sun,
   Volume2,
   WifiOff,
@@ -31,6 +32,9 @@ import type { ArabicFontSize, ReciterId } from '../types/app';
 
 type PaperTheme = 'quran_light' | 'madinah' | 'night';
 type ReaderMode = 'reading' | 'translation';
+type MushafFontStyle = 'madinah' | 'lpmq';
+
+const MUSHAF_FONT_KEY = 'keluarga_qurani_mushaf_font_v1';
 
 const SURAH_START_PAGES: Record<number, number> = {
   1: 1,
@@ -95,7 +99,28 @@ export const MushafPage: React.FC<MushafPageProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [readerMode, setReaderMode] = useState<ReaderMode>('reading');
   const [paperTheme, setPaperTheme] = useState<PaperTheme>('quran_light');
+  const [mushafFont, setMushafFont] = useState<MushafFontStyle>(() => {
+    try {
+      return window.localStorage.getItem(MUSHAF_FONT_KEY) === 'lpmq'
+        ? 'lpmq'
+        : 'madinah';
+    } catch {
+      return 'madinah';
+    }
+  });
   const [selectedAyahKey, setSelectedAyahKey] = useState<string | null>(null);
+
+  const handleSelectMushafFont = (next: MushafFontStyle) => {
+    setMushafFont(next);
+    try {
+      window.localStorage.setItem(MUSHAF_FONT_KEY, next);
+    } catch {
+      // ignore
+    }
+  };
+
+  const mushafFontClass =
+    mushafFont === 'lpmq' ? 'mushaf-font-lpmq' : 'mushaf-font-madinah';
 
   // Page sequential audio playback (Quran.com bottom bar experience)
   const [playingPageIndex, setPlayingPageIndex] = useState<number | null>(null);
@@ -424,6 +449,38 @@ export const MushafPage: React.FC<MushafPageProps> = ({
                 </button>
               ))}
             </div>
+
+            {/* Official Font Style Toggle: Madinah Utsmani vs LPMQ Kemenag RI */}
+            <div
+              className="inline-flex items-center rounded-full border border-[#CBD5E1] bg-[#F8FAFC] p-0.5"
+              role="group"
+              aria-label="Pilih gaya font Mushaf"
+            >
+              <button
+                type="button"
+                onClick={() => handleSelectMushafFont('madinah')}
+                aria-pressed={mushafFont === 'madinah'}
+                className={`rounded-full px-2.5 py-1 text-[11px] font-extrabold transition-colors ${
+                  mushafFont === 'madinah'
+                    ? 'bg-[#0D9488] text-white'
+                    : 'text-[#475569]'
+                }`}
+              >
+                Madinah (Utsmani)
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelectMushafFont('lpmq')}
+                aria-pressed={mushafFont === 'lpmq'}
+                className={`rounded-full px-2.5 py-1 text-[11px] font-extrabold transition-colors ${
+                  mushafFont === 'lpmq'
+                    ? 'bg-[#0D9488] text-white'
+                    : 'text-[#475569]'
+                }`}
+              >
+                LPMQ Kemenag
+              </button>
+            </div>
           </div>
 
           <div className="flex items-center gap-2">
@@ -594,7 +651,7 @@ export const MushafPage: React.FC<MushafPageProps> = ({
                             <p
                               dir="rtl"
                               lang="ar"
-                              className={`arabic-text ${arabicSizeClass} text-right leading-[2.2] ${ps.text}`}
+                              className={`arabic-text ${mushafFontClass} ${arabicSizeClass} text-right leading-[2.2] ${ps.text}`}
                             >
                               {ayah.text}{' '}
                               <span className={`mx-1 inline-block ${ps.accent}`}>
@@ -668,7 +725,7 @@ export const MushafPage: React.FC<MushafPageProps> = ({
                                 setSelectedAyahKey(selected ? null : key);
                               }
                             }}
-                            className={`arabic-text ${arabicSizeClass} cursor-pointer rounded-lg px-0.5 transition-colors ${ps.text} ${
+                            className={`arabic-text ${mushafFontClass} ${arabicSizeClass} cursor-pointer rounded-lg px-0.5 transition-colors ${ps.text} ${
                               selected ? ps.highlight : 'hover:bg-[#CCFBF1]/35'
                             }`}
                           >
@@ -718,9 +775,24 @@ export const MushafPage: React.FC<MushafPageProps> = ({
                 </div>
               )}
 
-              {/* Subtle Quran.com Page Number Footer inside sheet */}
+              {/* Subtle Quran.com Page Number Footer + Official Legal Attribution */}
               <div className={`mt-6 text-center text-xs font-bold ${ps.muted}`}>
                 — {pageNumber} —
+              </div>
+
+              <div
+                data-testid="mushaf-legal-attribution"
+                className={`mt-4 flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border px-3.5 py-2 text-center text-[11px] font-semibold ${ps.headerBg} ${ps.border} ${ps.muted}`}
+              >
+                <ShieldCheck className={`h-3.5 w-3.5 shrink-0 ${ps.accent}`} />
+                <span>
+                  Sumber Resmi: Teks Rasm Utsmani 604 Hal (KFGQPC / Tanzil.net CC
+                  BY 3.0 via AlQuran.cloud) • Terjemahan Kemenag RI • Font{' '}
+                  {mushafFont === 'lpmq'
+                    ? 'LPMQ Kemenag RI'
+                    : 'Utsmani Madinah'}{' '}
+                  • Tanpa modifikasi ayat.
+                </span>
               </div>
             </div>
           ) : null}
