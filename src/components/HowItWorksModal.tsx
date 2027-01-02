@@ -7,6 +7,7 @@ import {
   GraduationCap,
   HelpCircle,
   Lock,
+  ShieldCheck,
   Sparkles,
   Users,
   X,
@@ -28,36 +29,46 @@ const STEPS = [
   },
   {
     num: 2,
-    title: 'Target Khatam Per 1 Halaman & Baca Mushaf Madinah 30 Juz',
-    desc: 'Buka menu Khatam untuk mencentang bacaan per 1 halaman (604 halaman) atau per 5 waktu shalat. Di menu Mushaf, Anda bisa langsung membaca Al-Qur’an 30 Juz acuan Mushaf Madinah lengkap dengan terjemahan dan audio tiap ayat.',
+    title: 'Target Khatam Harian/Bulanan & Baca Mushaf 30 Juz',
+    desc: 'Atur Target Khatam Harian (tentukan jumlah hari & rentang tanggal) atau Bulanan (1x/2x/3x per bulan Hijriyah/Masehi) lengkap dengan Rapor Khatam. Di menu Baca Mushaf tersedia Mushaf 15 baris QCF v4 Tajwid per-huruf, Mode Hafalan, Simak Mikrofon, Audio Tikrar, dan Mode Baca Penuh.',
     icon: Clock,
     bg: 'bg-[#FEF4C7]',
     text: 'text-[#B45309]',
   },
   {
     num: 3,
-    title: 'Main 7 Game Murajaah + Efek Suara & Audio Murottal',
-    desc: 'Pilih Sambung Ayat, Lengkapi Kata, Susun Kata, Susun Urutan Ayat, Tebak Surat, Tebak Arti, atau Tebak Tahsin! Lengkap dengan efek suara & animasi benar/salah, mode Bergiliran Sekeluarga, audio 3 qari, dan hadiah bintang + stiker.',
+    title: 'Main 7 Game Murajaah QCF v4 & Catat Hafalan Quran',
+    desc: 'Pilih Sambung Ayat, Lengkapi Kata, Susun Kata, Susun Urutan Ayat, Tebak Surat, Tebak Arti, atau Tebak Tahsin — tampil dalam kaligrafi Mushaf Tajwid per-huruf, mode Bergiliran Sekeluarga, audio 3 qari, serta menu khusus Hafalan Quran & Rapor 3 tingkat.',
     icon: Gamepad2,
     bg: 'bg-[#DCFCE7]',
     text: 'text-[#137336]',
   },
   {
     num: 4,
-    title: 'Visual Makharijul Huruf (29 Hijaiyah), Adab & 24 Doa Per Kata',
-    desc: 'Di tab Belajar, ketuk 29 huruf Hijaiyah untuk melihat diagram anatomi makharijul huruf & mendengar bacaan acuan Syaikh Dr. Aiman Suwaid. Di tab Doa, ketuk tiap kata Arab atau tekan Putar Per Kata untuk mendengar bacaan fasih orang dewasa.',
+    title: 'Belajar Makhroj 29 Hijaiyah, Adab & Doa Dzikir Pagi Petang',
+    desc: 'Di Belajar Hijaiyah tersedia animasi penampang kepala (½×/¾×/1×), 29 audio MP3 offline, Peta 17 Makhraj, Perbandingan Huruf Mirip, Rekam Suara, & Kuis Adab. Di Doa & Dzikir tersedia 37 bacaan Dzikir Pagi Petang, Setelah Shalat, & Doa Harian lengkap dengan Fadhilah dan audio suara laki-laki semangat.',
     icon: GraduationCap,
     bg: 'bg-[#FCE7F3]',
     text: 'text-[#B81F64]',
   },
   {
     num: 5,
-    title: 'Mutaba’ah, Rapor WhatsApp & Area Orang Tua',
-    desc: 'Pantau checklist Ramadan & Rapor Hafalan 3 tingkat (Belum Lancar · Lancar · Mutqin) yang bisa langsung dibagikan ke WhatsApp atau dicetak PDF. Di ikon gembok Area Orang Tua, Bunda/Ayah bisa mengatur batas durasi bermain anak dan mengunduh cadangan data.',
+    title: 'Ramadhan Q, Rapor WhatsApp & Area Orang Tua',
+    desc: 'Pantau ibadah bulan suci lewat menu khusus Ramadhan Q (Target Khatam Ramadhan, Ceklist Ibadah & Kalender 30 Hari). Di ikon gembok Area Orang Tua, Bunda/Ayah dapat mengatur batas durasi bermain anak dan mengunduh cadangan data.',
     icon: CalendarCheck,
     bg: 'bg-[#DBEAFE]',
     text: 'text-[#1842B4]',
   },
+];
+
+const OFFICIAL_CREDITS = [
+  'Teks & Font Mushaf 15 Baris (QCF v4 COLRv1 Tajwid / QCF v2): Quran.com / Quran Foundation API v4 & KFGQPC Madinah (tanpa modifikasi ayat).',
+  'Teks Cadangan & Bundel Juz 30 Offline: AlQuran.cloud berbasis Tanzil.net (CC BY 3.0).',
+  'Terjemahan Bahasa Indonesia: Kementerian Agama RI (Kemenag RI).',
+  'Audio Murottal Per Ayat (Alafasy, Al-Husary, As-Sudais): EveryAyah.com (untuk penggunaan edukasi & ibadah gratis).',
+  'Audio 29 Huruf Hijaiyah Offline: razunatmohammed88-cyber/arabic-alphabet-audio (MIT License).',
+  'Jadwal Waktu Sholat (Standar KEMENAG RI): Aladhan API (method=20).',
+  'Materi Doa, Dzikir & Matan Al-Jazariyyah: Al-Qur’an, Hadits Shahih/Hasan, dan turats klasik (Public Domain); ilustrasi SVG 100% original.',
 ];
 
 export const HowItWorksModal: React.FC<Props> = ({ open, onClose }) => {
@@ -130,20 +141,37 @@ export const HowItWorksModal: React.FC<Props> = ({ open, onClose }) => {
 
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#F6DFB0] bg-[#FFF7E6] p-3.5 text-xs text-[#78350F]">
             <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-[#F59E0B]" />
+              <Sparkles className="h-4 w-4 shrink-0 text-[#F59E0B]" />
               <span>
-                <strong>Tips Bunda & Ayah:</strong> Juz 30, Hijaiyah, Adab, dan 24 Doa
-                bisa dipakai offline. Audio murottal & Juz 1–29 butuh internet saat pertama dibuka.
+                <strong>Tips Bunda & Ayah:</strong> Juz 30, 29 Audio Hijaiyah, Adab,
+                dan 37 Doa/Dzikir siap dipakai offline. Audio murottal & Juz 1–29 butuh
+                internet saat pertama dibuka lalu tersimpan otomatis.
               </span>
             </div>
             <div className="flex items-center gap-3 text-[11px] font-bold text-[#1842B4]">
               <span className="inline-flex items-center gap-1">
-                <BookOpen className="h-3.5 w-3.5" /> 24 Doa
+                <BookOpen className="h-3.5 w-3.5" /> 37 Doa & Dzikir
               </span>
               <span className="inline-flex items-center gap-1">
                 <Lock className="h-3.5 w-3.5" /> Kontrol Durasi
               </span>
             </div>
+          </div>
+
+          {/* Official Legal Sources & Open-Source Attribution */}
+          <div
+            data-testid="official-sources-credits"
+            className="rounded-2xl border-2 border-[#86EFAC] bg-[#F0FDF4] p-4 text-xs text-[#14532D]"
+          >
+            <div className="flex items-center gap-1.5 font-display text-sm font-extrabold text-[#137336]">
+              <ShieldCheck className="h-4 w-4" />
+              Sumber Resmi, Legalitas & Lisensi
+            </div>
+            <ul className="mt-2 list-disc space-y-1 pl-4 text-[11px] font-semibold leading-relaxed text-[#166534]">
+              {OFFICIAL_CREDITS.map((credit) => (
+                <li key={credit}>{credit}</li>
+              ))}
+            </ul>
           </div>
         </div>
 
