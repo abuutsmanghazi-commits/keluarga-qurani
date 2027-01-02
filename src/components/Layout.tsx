@@ -142,8 +142,8 @@ export const Layout: React.FC<LayoutProps> = ({
                 <div className="font-display text-base font-extrabold leading-none text-[#2563EB] sm:text-lg">
                   Keluarga Qur'ani
                 </div>
-                <div className="hidden text-[10px] font-semibold text-[#475569] sm:block">
-                  Mewujudkan Keluarga Cinta, Dekat, dan Hidup Bersama Qur'an
+                <div className="mt-0.5 text-[10px] font-semibold leading-tight text-[#475569] sm:text-[11px]">
+                  Keluarga Cinta Qur'an
                 </div>
               </div>
             </button>
