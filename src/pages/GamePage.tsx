@@ -7,6 +7,7 @@ import {
   Languages,
   ListOrdered,
   Loader2,
+  Palette,
   Plus,
   Puzzle,
   RotateCcw,
@@ -22,6 +23,8 @@ import {
   XCircle,
 } from 'lucide-react';
 import { AyahAudioButton } from '../components/AyahAudioButton';
+import { GameModeIllustration } from '../components/GameModeIllustrations';
+import { TajweedArabicText } from '../components/TajweedArabicText';
 import { useApp } from '../context/AppContext';
 import { SURAH_META, getSurahMeta, getSurahsByJuz } from '../data/surah-meta';
 import { RECITERS, buildAyahAudioUrl } from '../lib/audio-service';
@@ -181,6 +184,7 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
   const [assembledIndices, setAssembledIndices] = useState<number[]>([]);
   const [answeredCurrent, setAnsweredCurrent] = useState(false);
   const [loggedToMutabaah, setLoggedToMutabaah] = useState(false);
+  const [tajweedEnabled, setTajweedEnabled] = useState(true);
 
   const autoAudioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -636,6 +640,19 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
           <div className="flex items-center gap-2">
             <button
               type="button"
+              onClick={() => setTajweedEnabled((v) => !v)}
+              aria-pressed={tajweedEnabled}
+              className={`inline-flex items-center gap-1 rounded-full border-2 px-2.5 py-1 text-xs font-extrabold transition-colors ${
+                tajweedEnabled
+                  ? 'border-[#DB2777] bg-[#FCE7F3] text-[#B81F64]'
+                  : 'border-[#DAE6FC] bg-white text-[#475569]'
+              }`}
+            >
+              <Palette className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Tajwid</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setSoundEffectsMuted(!soundEffectsMuted)}
               aria-label={soundEffectsMuted ? 'Nyalakan efek suara' : 'Matikan efek suara'}
               className="inline-flex items-center gap-1 rounded-full border-2 border-[#DAE6FC] bg-white px-2.5 py-1 text-xs font-bold text-[#475569] hover:bg-[#F0F6FF]"
@@ -707,9 +724,30 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
               dir="rtl"
               lang="ar"
               data-testid="game-prompt-arabic"
-              className={`arabic-text ${arabicSizeClass} mt-4 rounded-3xl border-2 border-[#DAE6FC] bg-[#F0F6FF] px-5 py-6 text-right text-[#0F172A]`}
+              className={`mt-4 rounded-3xl border-2 border-[#E8DFC8] bg-[#FBF8F1] px-5 py-5 text-right text-[#141413] shadow-xs`}
             >
-              {currentQuestion.promptArabic}
+              {currentQuestion.mode !== 'tebak_surat' &&
+                currentQuestion.mode !== 'tebak_tahsin' && (
+                  <div
+                    dir="ltr"
+                    className="mb-2.5 flex items-center justify-between border-b border-[#E8DFC8]/80 pb-1.5 text-[11px] font-bold text-[#8C583A]"
+                  >
+                    <span>QS. {currentQuestion.surahName}</span>
+                    <span>Ayat {currentQuestion.ayahNumber}</span>
+                  </div>
+                )}
+              <div className={`arabic-text ${arabicSizeClass} leading-[2.3]`}>
+                <TajweedArabicText
+                  text={currentQuestion.promptArabic}
+                  tajweed={tajweedEnabled}
+                  ayahNumber={
+                    currentQuestion.mode !== 'tebak_tahsin' &&
+                    currentQuestion.mode !== 'tebak_surat'
+                      ? currentQuestion.ayahNumber
+                      : undefined
+                  }
+                />
+              </div>
             </div>
           )}
 
@@ -728,8 +766,9 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
                 const isSelected = selectedOption === opt.label;
                 const isCorrectOpt = opt.label === currentQuestion.correctAnswer;
 
-                let styleClass =
-                  'border-[#DAE6FC] bg-white hover:border-[#2563EB] hover:bg-[#F0F6FF]';
+                let styleClass = opt.isArabic
+                  ? 'border-[#E8DFC8] bg-[#FBF8F1] hover:border-[#8C583A] hover:bg-[#F5EFE1]'
+                  : 'border-[#DAE6FC] bg-white hover:border-[#2563EB] hover:bg-[#F0F6FF]';
                 if (answeredCurrent) {
                   if (isCorrectOpt) {
                     styleClass =
@@ -738,7 +777,7 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
                     styleClass =
                       'border-[#DC2626] bg-[#FEF2F2] text-[#DC2626]';
                   } else {
-                    styleClass = 'border-[#DAE6FC] bg-white opacity-55';
+                    styleClass = 'border-[#E8DFC8] bg-[#FBF8F1] opacity-55';
                   }
                 }
 
@@ -759,7 +798,14 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
                         : 'text-left text-sm font-bold leading-snug'
                     }`}
                   >
-                    {opt.label}
+                    {opt.isArabic ? (
+                      <TajweedArabicText
+                        text={opt.label}
+                        tajweed={tajweedEnabled}
+                      />
+                    ) : (
+                      opt.label
+                    )}
                   </button>
                 );
               })}
@@ -775,12 +821,12 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
                 dir="rtl"
                 lang="ar"
                 data-testid="game-prompt-arabic"
-                className="min-h-[88px] rounded-3xl border-2 border-dashed border-[#2563EB]/40 bg-[#F0F6FF] p-4"
+                className="min-h-[88px] rounded-3xl border-2 border-dashed border-[#A96F4B]/55 bg-[#FBF8F1] p-4"
               >
                 {assembledIndices.length === 0 ? (
                   <p
                     dir="ltr"
-                    className="py-3 text-center text-xs font-bold text-[#475569]"
+                    className="py-3 text-center text-xs font-bold text-[#6B655B]"
                   >
                     {currentQuestion.mode === 'susun_ayat'
                       ? 'Ketuk kartu ayat di bawah sesuai urutan dari ayat pertama sampai terakhir'
@@ -804,7 +850,7 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
                             prev.filter((_, i) => i !== pos)
                           )
                         }
-                        className={`arabic-text ${arabicSizeClass} rounded-2xl border-2 border-[#2563EB] bg-white px-3.5 py-2 text-[#0F172A] shadow-xs ${
+                        className={`arabic-text ${arabicSizeClass} rounded-2xl border-2 border-[#8C583A] bg-white px-3.5 py-2 text-[#141413] shadow-xs ${
                           currentQuestion.mode === 'susun_ayat'
                             ? 'block w-full text-right'
                             : ''
@@ -813,12 +859,15 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
                         {currentQuestion.mode === 'susun_ayat' && (
                           <span
                             dir="ltr"
-                            className="ml-2 inline-block rounded-full bg-[#DBEAFE] px-2 py-0.5 font-sans text-xs font-extrabold text-[#1842B4]"
+                            className="ml-2 inline-block rounded-full bg-[#FEF4C7] px-2 py-0.5 font-sans text-xs font-extrabold text-[#B45309]"
                           >
                             #{pos + 1}
                           </span>
                         )}
-                        {currentQuestion.chunks![chunkIdx]}
+                        <TajweedArabicText
+                          text={currentQuestion.chunks![chunkIdx]}
+                          tajweed={tajweedEnabled}
+                        />
                       </button>
                     ))}
                   </div>
@@ -850,11 +899,18 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
                           : ''
                       } ${
                         used
-                          ? 'border-transparent bg-[#DBEAFE]/50 text-transparent'
-                          : 'border-[#DAE6FC] bg-white text-[#0F172A] hover:border-[#2563EB]'
+                          ? 'border-transparent bg-[#E8DFC8]/45 text-transparent'
+                          : 'border-[#E8DFC8] bg-[#FBF8F1] text-[#141413] hover:border-[#8C583A]'
                       }`}
                     >
-                      {chunk}
+                      {used ? (
+                        chunk
+                      ) : (
+                        <TajweedArabicText
+                          text={chunk}
+                          tajweed={tajweedEnabled}
+                        />
+                      )}
                     </button>
                   );
                 })}
@@ -930,11 +986,18 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
                   dir={currentQuestion.mode === 'lengkapi_kata' ? 'rtl' : 'ltr'}
                   className={
                     currentQuestion.mode === 'lengkapi_kata'
-                      ? `arabic-text ${arabicSizeClass} mt-2 rounded-xl bg-white/85 px-3 py-2 text-right text-[#0F172A]`
+                      ? `arabic-text ${arabicSizeClass} mt-2 rounded-2xl border border-[#E8DFC8] bg-[#FBF8F1] px-4 py-2.5 text-right text-[#141413]`
                       : 'mt-2 text-xs font-bold text-[#334155]'
                   }
                 >
-                  {currentQuestion.explanation}
+                  {currentQuestion.mode === 'lengkapi_kata' ? (
+                    <TajweedArabicText
+                      text={currentQuestion.explanation}
+                      tajweed={tajweedEnabled}
+                    />
+                  ) : (
+                    currentQuestion.explanation
+                  )}
                 </p>
               )}
 
@@ -956,12 +1019,19 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
                     currentQuestion.mode === 'tebak_surat' ||
                     currentQuestion.mode === 'tebak_arti'
                       ? 'mt-2 text-sm font-bold text-[#0F172A]'
-                      : `arabic-text ${arabicSizeClass} mt-2 rounded-xl bg-white/85 px-3 py-2 text-right text-[#0F172A]`
+                      : `arabic-text ${arabicSizeClass} mt-2 rounded-2xl border border-[#E8DFC8] bg-[#FBF8F1] px-4 py-2.5 text-right text-[#141413]`
                   }
                 >
-                  {currentQuestion.mode === 'tebak_surat'
-                    ? `QS. ${currentQuestion.surahName} ayat ${currentQuestion.ayahNumber}`
-                    : currentQuestion.correctAnswer}
+                  {currentQuestion.mode === 'tebak_surat' ? (
+                    `QS. ${currentQuestion.surahName} ayat ${currentQuestion.ayahNumber}`
+                  ) : currentQuestion.mode === 'tebak_arti' ? (
+                    currentQuestion.correctAnswer
+                  ) : (
+                    <TajweedArabicText
+                      text={currentQuestion.correctAnswer}
+                      tajweed={tajweedEnabled}
+                    />
+                  )}
                 </p>
               )}
 
@@ -1145,10 +1215,10 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
                 return (
                   <div
                     key={`miss_${idx}`}
-                    className="rounded-2xl border-2 border-[#DAE6FC] bg-[#F0F6FF] p-4"
+                    className="rounded-2xl border-2 border-[#E8DFC8] bg-[#FBF8F1] p-4"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="text-xs font-extrabold text-[#B45309]">
+                      <div className="text-xs font-extrabold text-[#8C583A]">
                         {item.question.mode === 'tebak_tahsin'
                           ? 'Tahsin & Tajwid'
                           : `QS. ${item.question.surahName}: ${displayAyahNumber}`}
@@ -1171,14 +1241,24 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
                     <p
                       dir="rtl"
                       lang="ar"
-                      className={`arabic-text ${arabicSizeClass} mt-2 text-right text-[#0F172A]`}
+                      className={`arabic-text ${arabicSizeClass} mt-2 text-right text-[#141413]`}
                     >
-                      {item.question.mode === 'sambung'
-                        ? item.question.correctAnswer
-                        : item.question.explanation &&
-                            item.question.mode === 'lengkapi_kata'
-                          ? item.question.explanation
-                          : item.question.promptArabic}
+                      <TajweedArabicText
+                        text={
+                          item.question.mode === 'sambung'
+                            ? item.question.correctAnswer
+                            : item.question.explanation &&
+                                item.question.mode === 'lengkapi_kata'
+                              ? item.question.explanation
+                              : item.question.promptArabic
+                        }
+                        tajweed={tajweedEnabled}
+                        ayahNumber={
+                          item.question.mode !== 'tebak_tahsin'
+                            ? displayAyahNumber
+                            : undefined
+                        }
+                      />
                     </p>
                     {item.question.mode === 'tebak_arti' && (
                       <p className="mt-1.5 text-xs font-bold text-[#1842B4]">
@@ -1206,8 +1286,8 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
           Game Murajaah Al-Qur'an
         </h1>
         <p className="mt-0.5 text-sm font-semibold text-[#475569]">
-          Kumpulkan bintang sendiri atau main bergiliran sekeluarga dengan 6 mode
-          permainan interaktif.
+          Kumpulkan bintang sendiri atau main bergiliran sekeluarga dengan 7 mode
+          permainan interaktif bertampilan Mushaf Tajwid.
         </p>
       </div>
 
@@ -1337,8 +1417,8 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
         </div>
       </section>
 
-      {/* 6 Game Modes Grid */}
-      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {/* 7 Game Modes Grid with Visual Illustrations */}
+      <section className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
         {MODE_CARDS.map((card) => {
           const Icon = card.icon;
           const active = mode === card.id;
@@ -1347,23 +1427,28 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
               key={card.id}
               type="button"
               onClick={() => setMode(card.id)}
-              className={`rounded-[24px] border-[3px] p-4 text-left transition-all ${
+              className={`flex flex-col overflow-hidden rounded-[24px] border-[3px] p-3.5 text-left transition-all ${
                 active
                   ? 'border-[#2563EB] bg-[#DBEAFE]/55 shadow-[0_5px_0_#93C5FD]'
                   : 'border-[#DAE6FC] bg-white hover:border-[#93C5FD]'
               }`}
             >
-              <div
-                className={`flex h-10 w-10 items-center justify-center rounded-2xl ${
-                  active ? 'bg-[#2563EB] text-white' : card.badgeColor
-                }`}
-              >
-                <Icon className="h-5 w-5" />
+              {/* Visual Game Preview Illustration */}
+              <GameModeIllustration mode={card.id} />
+
+              <div className="mt-3 flex items-center gap-2">
+                <div
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
+                    active ? 'bg-[#2563EB] text-white' : card.badgeColor
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                </div>
+                <div className="font-display text-base font-extrabold text-[#0F172A]">
+                  {card.title}
+                </div>
               </div>
-              <div className="mt-2.5 font-display text-base font-extrabold text-[#0F172A]">
-                {card.title}
-              </div>
-              <p className="mt-0.5 text-xs font-semibold leading-relaxed text-[#475569]">
+              <p className="mt-1.5 text-xs font-semibold leading-relaxed text-[#475569]">
                 {card.desc}
               </p>
             </button>

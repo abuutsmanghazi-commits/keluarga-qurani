@@ -539,8 +539,8 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({ onNavigate }) => {
               <div className="font-display text-base font-extrabold text-[#0F172A]">
                 Baca Mushaf
               </div>
-              <p className="text-[11px] font-semibold text-[#1842B4]">
-                Mushaf 30 Juz ala Quran.com
+              <p className="text-[11px] font-semibold leading-snug text-[#1842B4]">
+                Mushaf 30 Juz 15 Baris • Tajwid Warna, Mode Hafalan, Simak Mikrofon & Audio Tikrar
               </p>
             </div>
           </button>
