@@ -273,6 +273,7 @@ export interface MushafPageAyah {
   surahNameArabic: string;
   numberInSurah: number;
   text: string;
+  codeV2Words?: string[];
   translationId?: string;
   juz: number;
 }
@@ -285,7 +286,7 @@ export interface MushafPageData {
   lines?: MushafLine[];
 }
 
-const PAGE_CACHE_PREFIX = 'keluarga_qurani_page_v3_';
+const PAGE_CACHE_PREFIX = 'keluarga_qurani_page_v4_';
 
 function readCachedPage(pageNumber: number): MushafPageData | null {
   try {
@@ -409,6 +410,7 @@ async function fetchPageFromQuranCom(
     const words = Array.isArray(v.words) ? v.words : [];
 
     const verseWordTexts: string[] = [];
+    const verseCodeV2Words: string[] = [];
     let attachedSurahHeader = false;
 
     for (const w of words) {
@@ -422,6 +424,9 @@ async function fetchPageFromQuranCom(
 
       if (!isEnd && wordText) {
         verseWordTexts.push(wordText);
+      }
+      if (codeV2) {
+        verseCodeV2Words.push(codeV2);
       }
 
       if (!lineMap.has(ln)) {
@@ -455,6 +460,7 @@ async function fetchPageFromQuranCom(
       surahNameArabic,
       numberInSurah: ayahNumber,
       text: verseWordTexts.join(' ').trim(),
+      codeV2Words: verseCodeV2Words.length > 0 ? verseCodeV2Words : undefined,
       translationId: rawTrans ? stripHtmlTags(rawTrans) : undefined,
       juz: Number(v.juz_number) || getJuzForPage(safePage),
     });

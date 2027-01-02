@@ -1430,21 +1430,20 @@ export const MushafPage: React.FC<MushafPageProps> = ({
         </section>
       )}
 
-      {/* Clean Mushaf Canvas with Copper-Brown Bookmark Ribbon */}
+      {/* Clean Mushaf Canvas with Copper-Brown Bookmark Ribbon (both Reading & Translation modes!) */}
       <section
         data-testid="mushaf-sheet"
         className={`relative overflow-hidden rounded-[26px] border-2 shadow-sm transition-colors ${ps.sheet} ${ps.border}`}
       >
-        {readerMode === 'reading' && (
-          <BookmarkRibbon
-            bookmarked={isCompleted}
-            onClick={() => toggleCompletedPage(pageNumber)}
-            pageNumber={pageNumber}
-          />
-        )}
-        {readerMode === 'translation' && (
+        <BookmarkRibbon
+          bookmarked={isCompleted}
+          onClick={() => toggleCompletedPage(pageNumber)}
+          pageNumber={pageNumber}
+        />
+
+        {readerMode === 'translation' && !focusMode && (
           <div
-            className={`flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3 text-xs font-bold ${ps.headerBg} ${ps.border} ${ps.muted}`}
+            className={`flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3 pr-14 text-xs font-bold sm:pr-16 ${ps.headerBg} ${ps.border} ${ps.muted}`}
           >
             <div className="flex items-center gap-2">
               <span className={`font-extrabold ${ps.accent}`}>
@@ -1452,12 +1451,12 @@ export const MushafPage: React.FC<MushafPageProps> = ({
               </span>
               <span>•</span>
               <span>Juz {pageData?.juz ?? '—'}</span>
-              <span>•</span>
-              <span>Hizb {hizbApprox}</span>
+              <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#A96F4B]" />
+              <span>Hizb {pageData?.hizb ?? hizbApprox}</span>
             </div>
 
             <div className="flex items-center gap-2">
-              <Bookmark className="h-3.5 w-3.5 text-[#0D9488]" />
+              <Bookmark className="h-3.5 w-3.5 text-[#8C583A]" />
               <span>Halaman {pageNumber} / 604</span>
             </div>
           </div>
@@ -1508,96 +1507,205 @@ export const MushafPage: React.FC<MushafPageProps> = ({
                 </div>
               )}
 
-              {readerMode === 'translation' ? (
-                <div className="divide-y divide-[#E2E8F0]/70">
-                  {pageData.ayahs.map((ayah, idx) => {
-                    const prev = pageData.ayahs[idx - 1];
-                    const isNewSurah = !prev || prev.surahNumber !== ayah.surahNumber;
-                    const key = `${ayah.surahNumber}_${ayah.numberInSurah}`;
-                    const isPlayingThis = playingPageIndex === idx;
-                    const isWeak = weakSet.has(key);
-                    return (
-                      <div key={key} className="py-5 first:pt-0">
-                        {isNewSurah && (
+              {readerMode === 'translation' ? (() => {
+                const qcfFontFamily =
+                  mushafFont === 'madinah'
+                    ? loadedQcfFonts[`${pageData.pageNumber}_${activeQcfVariant}`] ??
+                      null
+                    : null;
+                const useQcf = Boolean(qcfFontFamily);
+                const pageHizb =
+                  pageData.hizb ??
+                  Math.min(60, Math.ceil((pageData.pageNumber / 604) * 60));
+
+                return (
+                  <div className="divide-y divide-[#E6DEC8]/75">
+                    {focusMode && (
+                      <div
+                        className={`mb-3 flex items-center justify-between border-none pb-2 pr-9 text-xs font-semibold sm:pr-11 sm:text-sm ${ps.muted}`}
+                      >
+                        <span>
+                          {primarySurah?.surahNameLatin ?? "Al-Qur'an"}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span>Juz {pageData.juz}</span>
+                          <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#A96F4B]" />
+                          <span>Hizb {pageHizb}</span>
+                        </span>
+                      </div>
+                    )}
+
+                    {pageData.ayahs.map((ayah, idx) => {
+                      const prev = pageData.ayahs[idx - 1];
+                      const isNewSurah =
+                        !prev || prev.surahNumber !== ayah.surahNumber;
+                      const key = `${ayah.surahNumber}_${ayah.numberInSurah}`;
+                      const isPlayingThis = playingPageIndex === idx;
+                      const isWeak = weakSet.has(key);
+                      const isRevealed =
+                        hifzMode === 'normal' ||
+                        revealedAyahKeys.includes(key);
+                      const unicodeWords = ayah.text.split(/\s+/).filter(Boolean);
+
+                      return (
+                        <div key={key} className="py-5 first:pt-0">
+                          {isNewSurah && (
+                            <div className="mb-4 text-center">
+                              <SurahOrnamentBanner
+                                surahNameArabic={ayah.surahNameArabic}
+                                surahNameLatin={ayah.surahNameLatin}
+                                isNight={paperTheme === 'night'}
+                              />
+                              {ayah.surahNumber !== 1 &&
+                                ayah.surahNumber !== 9 &&
+                                ayah.numberInSurah === 1 && (
+                                  <div
+                                    dir="rtl"
+                                    lang="ar"
+                                    className={`arabic-text ${mushafFontClass} ${mushafLineSizeClass} my-1.5 text-center ${ps.text}`}
+                                  >
+                                    بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
+                                  </div>
+                                )}
+                            </div>
+                          )}
+
                           <div
-                            className={`mb-5 rounded-2xl border py-3.5 text-center ${ps.headerBg} ${ps.border}`}
+                            className={`flex flex-col gap-3 rounded-2xl p-2.5 transition-colors sm:flex-row sm:gap-5 ${
+                              isPlayingThis ? ps.highlight : ''
+                            }`}
                           >
-                            <div className={`arabic-text text-2xl font-bold ${ps.text}`}>
-                              سُورَةُ {ayah.surahNameArabic}
-                            </div>
-                            <div className={`mt-0.5 text-xs font-extrabold ${ps.accent}`}>
-                              QS. {ayah.surahNameLatin} ({ayah.surahNumber})
-                            </div>
-                            {ayah.surahNumber !== 1 &&
-                              ayah.surahNumber !== 9 &&
-                              ayah.numberInSurah === 1 && (
-                                <div
-                                  dir="rtl"
-                                  className={`arabic-text mt-2 text-xl font-semibold ${ps.text}`}
-                                >
-                                  بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
-                                </div>
-                              )}
-                          </div>
-                        )}
-
-                        <div
-                          className={`flex flex-col gap-3 rounded-2xl p-2 transition-colors sm:flex-row sm:gap-5 ${
-                            isPlayingThis ? ps.highlight : ''
-                          }`}
-                        >
-                          <div className="flex items-center gap-2 sm:w-24 sm:flex-col sm:items-start">
-                            <span
-                              className={`rounded-lg px-2 py-0.5 text-xs font-extrabold ${ps.headerBg} ${ps.muted}`}
-                            >
-                              {ayah.surahNumber}:{ayah.numberInSurah}
-                            </span>
-                            <AyahAudioButton
-                              surahNumber={ayah.surahNumber}
-                              ayahNumber={ayah.numberInSurah}
-                              reciterId={reciterId}
-                              label="Putar"
-                              compact
-                            />
-                            <button
-                              type="button"
-                              onClick={() => toggleWeakAyah(key)}
-                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
-                                isWeak
-                                  ? 'bg-[#FEF4C7] text-[#B45309]'
-                                  : 'bg-[#F1F5F9] text-[#64748B]'
-                              }`}
-                            >
-                              <AlertTriangle className="h-3 w-3" />
-                              {isWeak ? 'Ayat Lemah' : 'Tandai'}
-                            </button>
-                          </div>
-
-                          <div className="flex-1">
-                            <p
-                              dir="rtl"
-                              lang="ar"
-                              className={`arabic-text ${mushafFontClass} ${arabicSizeClass} text-right leading-[2.2] ${ps.text}`}
-                            >
-                              {ayah.text}{' '}
-                              <span className="ayah-end-badge mx-1">
-                                {toArabicIndic(ayah.numberInSurah)}
-                              </span>
-                            </p>
-                            {ayah.translationId && (
-                              <p
-                                className={`mt-2.5 text-sm leading-relaxed ${ps.muted}`}
+                            <div className="flex items-center gap-2 sm:w-24 sm:flex-col sm:items-start">
+                              <span
+                                className={`rounded-lg px-2 py-0.5 text-xs font-extrabold ${ps.headerBg} ${ps.muted}`}
                               >
-                                {ayah.translationId}
-                              </p>
-                            )}
+                                {ayah.surahNumber}:{ayah.numberInSurah}
+                              </span>
+                              <AyahAudioButton
+                                surahNumber={ayah.surahNumber}
+                                ayahNumber={ayah.numberInSurah}
+                                reciterId={reciterId}
+                                label="Putar"
+                                compact
+                              />
+                              <button
+                                type="button"
+                                onClick={() => toggleWeakAyah(key)}
+                                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                                  isWeak
+                                    ? 'bg-[#FEF4C7] text-[#B45309]'
+                                    : 'bg-white/75 text-[#64748B]'
+                                }`}
+                              >
+                                <AlertTriangle className="h-3 w-3" />
+                                {isWeak ? 'Ayat Lemah' : 'Tandai'}
+                              </button>
+                            </div>
+
+                            <div className="flex-1">
+                              {useQcf && ayah.codeV2Words && ayah.codeV2Words.length > 0 ? (
+                                <p
+                                  dir="rtl"
+                                  lang="ar"
+                                  onClick={() => handleTapAyah(key)}
+                                  style={{
+                                    fontFamily: `'${qcfFontFamily}', 'KFGQPC Uthmanic Script HAFS', serif`,
+                                  }}
+                                  className={`mushaf-qcf-line ${arabicSizeClass} cursor-pointer text-right leading-[2.1] ${ps.text} ${
+                                    isWeak
+                                      ? 'underline decoration-[#F59E0B] decoration-dashed decoration-2 underline-offset-4'
+                                      : ''
+                                  }`}
+                                >
+                                  {ayah.codeV2Words.map((glyph, gIdx) => {
+                                    const isLastGlyph =
+                                      gIdx === ayah.codeV2Words!.length - 1;
+                                    const masked =
+                                      !isRevealed &&
+                                      !isLastGlyph &&
+                                      !(hifzMode === 'first_word' && gIdx === 0);
+                                    return (
+                                      <span
+                                        key={`${key}_qcf_${gIdx}`}
+                                        className={`inline-block px-0.5 transition-all ${
+                                          masked
+                                            ? 'select-none rounded bg-[#CBD5E1]/60 text-transparent blur-[5px]'
+                                            : ''
+                                        }`}
+                                      >
+                                        {glyph}
+                                      </span>
+                                    );
+                                  })}
+                                </p>
+                              ) : (
+                                <p
+                                  dir="rtl"
+                                  lang="ar"
+                                  onClick={() => handleTapAyah(key)}
+                                  className={`arabic-text ${mushafFontClass} ${arabicSizeClass} cursor-pointer text-right leading-[2.25] ${ps.text} ${
+                                    isWeak
+                                      ? 'underline decoration-[#F59E0B] decoration-dashed decoration-2 underline-offset-4'
+                                      : ''
+                                  }`}
+                                >
+                                  {unicodeWords.map((w, wIdx) => {
+                                    const masked =
+                                      !isRevealed &&
+                                      !(hifzMode === 'first_word' && wIdx === 0);
+                                    const tCls =
+                                      tajweedEnabled && !masked
+                                        ? getTajweedClassForRule(
+                                            detectWordTajweedRule(w)
+                                          )
+                                        : '';
+                                    return (
+                                      <React.Fragment key={`${key}_trw_${wIdx}`}>
+                                        <span
+                                          className={`${tCls} ${
+                                            masked
+                                              ? 'select-none rounded bg-[#CBD5E1]/60 text-transparent blur-[4px]'
+                                              : ''
+                                          }`}
+                                        >
+                                          {w}
+                                        </span>{' '}
+                                      </React.Fragment>
+                                    );
+                                  })}
+                                  <span
+                                    className={`ayah-end-badge mx-1 ${
+                                      isWeak
+                                        ? 'border-[#F59E0B] bg-[#FEF4C7] text-[#B45309]'
+                                        : ''
+                                    }`}
+                                  >
+                                    {toArabicIndic(ayah.numberInSurah)}
+                                  </span>
+                                </p>
+                              )}
+
+                              {ayah.translationId && (
+                                <p
+                                  className={`mt-2.5 text-sm leading-relaxed ${ps.muted}`}
+                                >
+                                  {ayah.translationId}
+                                </p>
+                              )}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
+                      );
+                    })}
+
+                    <div
+                      className={`border-none pt-4 text-center text-xs font-semibold sm:text-sm ${ps.muted}`}
+                    >
+                      {pageData.pageNumber}
+                    </div>
+                  </div>
+                );
+              })() : (
                 /* 1-Page or 2-Page Open Book RTL Spread */
                 <div>
                   {twoPageSpread && secondPageData ? (
