@@ -6,6 +6,10 @@ import { splitArabicWords } from '../../lib/dua-audio';
 import { checkAnswer, generateQuestions } from '../../lib/game-engine';
 import { buildAymanSuwaidLetterUrl } from '../../lib/hijaiyah-audio';
 import { getJuzForPage, getPageRangeForJuz } from '../../lib/quran-service';
+import {
+  detectWordTajweedRule,
+  doesTranscriptMatchAyah,
+} from '../../lib/tajweed-highlighter';
 import type { SurahData } from '../../types/app';
 import { BelajarPage } from '../BelajarPage';
 import { DoaPage } from '../DoaPage';
@@ -70,6 +74,33 @@ describe('Khatam per-page, Mushaf Madinah 30 Juz, Makhraj diagram, Dua per-word 
     expect(
       screen.getByRole('button', { name: /halaman 1 selesai dibaca/i })
     ).toBeInTheDocument();
+
+    // HafalanKu features: Tajwid Warna, Mode Hafalan, Catatan Halaman, Peta Hafalan & Kekuatan Halaman
+    expect(detectWordTajweedRule('إِنَّ')).toBe('ghunnah');
+    expect(detectWordTajweedRule('أَحَدْ')).toBe('qalqalah');
+    expect(
+      doesTranscriptMatchAyah(
+        'الحمد لله رب العالمين',
+        'ٱلْحَمْدُ لِلَّهِ رَبِّ ٱلْعَٰلَمِينَ'
+      )
+    ).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: /tajwid warna/i }));
+    expect(screen.getByTestId('tajweed-legend')).toBeInTheDocument();
+
+    const hiddenBtn = screen.getByRole('button', {
+      name: /sembunyikan ayat/i,
+    });
+    fireEvent.click(hiddenBtn);
+    expect(hiddenBtn).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: /peta hafalan/i }));
+    expect(screen.getByTestId('mushaf-memorization-map')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /catatan hal\. 1/i }));
+    const noteBox = screen.getByLabelText(/catatan khusus halaman 1/i);
+    fireEvent.change(noteBox, { target: { value: 'Jaga mad akhir ayat 7' } });
+    expect(noteBox).toHaveValue('Jaga mad akhir ayat 7');
   });
 
   it('renders interactive Makharijul Huruf SVG diagram and Ayman Suwaid audio paths', () => {
