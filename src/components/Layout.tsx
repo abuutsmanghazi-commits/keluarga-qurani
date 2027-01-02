@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Award,
@@ -6,22 +6,44 @@ import {
   BookOpen,
   ChevronDown,
   Clock,
+  Download,
   Gamepad2,
   GraduationCap,
   HelpCircle,
   Home,
   Lock,
   Moon,
+  RefreshCw,
+  ShieldCheck,
   Sparkles,
   Star,
   Target,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import {
+  evaluateKhatamReminderStatus,
+  formatLocalDateKey,
+  loadReminderSettings,
+  saveReminderSettings,
+  sendKhatamBrowserNotification,
+  subscribeReminderSettings,
+} from '../lib/khatam-reminder';
+import {
+  applyPendingSwUpdate,
+  isIosDevice,
+  isRunningStandalone,
+  registerPwaServiceWorker,
+  type BeforeInstallPromptEvent,
+} from '../lib/pwa-service';
+import { calculateKhatamPlan } from '../lib/ramadan-math';
+import { createDefaultDailyKhatamConfig } from '../lib/storage';
 import type { ArabicFontSize, NavTab } from '../types/app';
 import { BackupModal } from './BackupModal';
 import { FamilySwitcherModal } from './FamilySwitcherModal';
 import { HowItWorksModal } from './HowItWorksModal';
+import { InstallPwaModal } from './InstallPwaModal';
 import { ParentControlModal } from './ParentControlModal';
+import { PrivacyPolicyModal } from './PrivacyPolicyModal';
 
 export const TAB_LABELS: Record<NavTab, string> = {
   beranda: 'Beranda',
@@ -83,14 +105,133 @@ export const Layout: React.FC<LayoutProps> = ({
   onGoBack,
   children,
 }) => {
-  const { state, activeMember, setArabicFontSize, playtimeLimitMinutes } =
-    useApp();
+  const {
+    state,
+    activeMember,
+    daysInActiveMonth,
+    setArabicFontSize,
+    playtimeLimitMinutes,
+  } = useApp();
   const [familyOpen, setFamilyOpen] = useState(false);
   const [backupOpen, setBackupOpen] = useState(false);
   const [howItWorksOpen, setHowItWorksOpen] = useState(false);
   const [parentOpen, setParentOpen] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [installModalOpen, setInstallModalOpen] = useState(false);
+  const [swUpdateAvailable, setSwUpdateAvailable] = useState(false);
+  const [deferredInstallPrompt, setDeferredInstallPrompt] =
+    useState<BeforeInstallPromptEvent | null>(null);
+  const [standalone, setStandalone] = useState(() => isRunningStandalone());
+  const [reminderSettings, setReminderSettings] = useState(() =>
+    loadReminderSettings()
+  );
 
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+
+  // Register auto-updating PWA Service Worker & listen for native install prompt
+  useEffect(() => {
+    const unregister = registerPwaServiceWorker(() => {
+      setSwUpdateAvailable(true);
+    });
+
+    const handleBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const handleAppInstalled = () => {
+      setDeferredInstallPrompt(null);
+      setStandalone(true);
+      setInstallModalOpen(false);
+    };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+    window.addEventListener('appinstalled', handleAppInstalled);
+    return () => {
+      unregister();
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+      window.removeEventListener('appinstalled', handleAppInstalled);
+    };
+  }, []);
+
+  // Sync reminder settings across components
+  useEffect(() => {
+    return subscribeReminderSettings(setReminderSettings);
+  }, []);
+
+  const targetPagesPerDay = useMemo(() => {
+    const mode = activeMember.khatamMode ?? 'bulanan';
+    if (mode === 'harian') {
+      const cfg =
+        activeMember.dailyKhatamConfig ?? createDefaultDailyKhatamConfig();
+      return calculateKhatamPlan(cfg.targetTimes, undefined, cfg.totalDays)
+        .pagesPerDay;
+    }
+    return calculateKhatamPlan(
+      activeMember.khatamTarget,
+      activeMember.customPagesPerDay,
+      daysInActiveMonth
+    ).pagesPerDay;
+  }, [activeMember, daysInActiveMonth]);
+
+  const pagesToday =
+    activeMember.mutabaahByDay[state.ramadanDay]?.pagesRead ?? 0;
+
+  // Periodic check for daily khatam browser notification
+  useEffect(() => {
+    if (!reminderSettings.enabled) return;
+
+    const checkAndNotify = () => {
+      const currentSettings = loadReminderSettings();
+      const now = new Date();
+      const result = evaluateKhatamReminderStatus({
+        settings: currentSettings,
+        pagesToday,
+        targetPagesPerDay,
+        memberName: activeMember.name,
+        now,
+      });
+      if (result.shouldSendNotification) {
+        sendKhatamBrowserNotification({
+          title: result.title,
+          body: result.body,
+        }).then((sent) => {
+          if (sent) {
+            saveReminderSettings({
+              ...currentSettings,
+              lastNotifiedDate: formatLocalDateKey(now),
+            });
+          }
+        });
+      }
+    };
+
+    checkAndNotify();
+    const timer = window.setInterval(checkAndNotify, 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [
+    reminderSettings.enabled,
+    reminderSettings.timeHHMM,
+    pagesToday,
+    targetPagesPerDay,
+    activeMember.name,
+  ]);
+
+  const handleInstallButtonClick = async () => {
+    if (deferredInstallPrompt) {
+      try {
+        await deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice.outcome === 'accepted') {
+          setDeferredInstallPrompt(null);
+          setStandalone(true);
+          return;
+        }
+      } catch {
+        // Fall through to manual guide modal
+      }
+    }
+    setInstallModalOpen(true);
+  };
 
   useEffect(() => {
     if (playtimeLimitMinutes <= 0) {
@@ -175,6 +316,19 @@ export const Layout: React.FC<LayoutProps> = ({
           </nav>
 
           <div className="flex items-center gap-1.5">
+            {!standalone && (
+              <button
+                type="button"
+                onClick={handleInstallButtonClick}
+                aria-label="Install aplikasi ke HP"
+                title="Pasang Keluarga Qur'ani ke layar utama HP"
+                className="inline-flex items-center gap-1 rounded-full border-2 border-[#86EFAC] bg-[#DCFCE7] px-2.5 py-1.5 text-xs font-extrabold text-[#137336] hover:bg-[#BBF7D0]"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span className="hidden md:inline">Install</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => setHowItWorksOpen(true)}
@@ -238,6 +392,23 @@ export const Layout: React.FC<LayoutProps> = ({
           </div>
         </div>
 
+        {swUpdateAvailable && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-center gap-2 border-t border-[#86EFAC] bg-[#DCFCE7] px-4 py-1.5 text-xs font-extrabold text-[#14532D]"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>Pembaruan Keluarga Qur'ani tersedia! Data Anda tetap aman.</span>
+            <button
+              type="button"
+              onClick={applyPendingSwUpdate}
+              className="rounded-full bg-[#137336] px-3 py-0.5 text-[11px] font-extrabold text-white hover:bg-[#14532D]"
+            >
+              Muat Ulang
+            </button>
+          </div>
+        )}
+
         {playtimeLimitMinutes > 0 && !isTimeUp && (
           <div className="border-t border-[#DAE6FC] bg-[#FFF7E6] px-4 py-1 text-center text-xs font-bold text-[#B45309]">
             <Clock className="mr-1 inline h-3.5 w-3.5" />
@@ -287,6 +458,28 @@ export const Layout: React.FC<LayoutProps> = ({
         ) : (
           children
         )}
+
+        <footer className="mt-10 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-[#DAE6FC] pt-4 text-center text-[11px] font-bold text-[#64748B]">
+          <span>Keluarga Qur'ani • 100% Gratis & Ramah Anak</span>
+          <button
+            type="button"
+            onClick={() => setPrivacyOpen(true)}
+            className="inline-flex items-center gap-1 text-[#1842B4] hover:underline"
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            Kebijakan Privasi
+          </button>
+          {!standalone && (
+            <button
+              type="button"
+              onClick={handleInstallButtonClick}
+              className="inline-flex items-center gap-1 text-[#137336] hover:underline"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Install ke HP
+            </button>
+          )}
+        </footer>
       </main>
 
       <nav
@@ -322,6 +515,18 @@ export const Layout: React.FC<LayoutProps> = ({
       <HowItWorksModal
         open={howItWorksOpen}
         onClose={() => setHowItWorksOpen(false)}
+        onOpenPrivacy={() => setPrivacyOpen(true)}
+      />
+      <PrivacyPolicyModal
+        open={privacyOpen}
+        onClose={() => setPrivacyOpen(false)}
+      />
+      <InstallPwaModal
+        open={installModalOpen}
+        onClose={() => setInstallModalOpen(false)}
+        isIos={isIosDevice()}
+        canPromptNative={Boolean(deferredInstallPrompt)}
+        onTriggerNativeInstall={handleInstallButtonClick}
       />
       <ParentControlModal
         open={parentOpen}

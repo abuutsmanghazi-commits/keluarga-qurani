@@ -16,6 +16,7 @@ import {
 interface Props {
   open: boolean;
   onClose: () => void;
+  onOpenPrivacy?: () => void;
 }
 
 const STEPS = [
@@ -71,7 +72,11 @@ const OFFICIAL_CREDITS = [
   'Materi Doa, Dzikir & Matan Al-Jazariyyah: Al-Qur’an, Hadits Shahih/Hasan, dan turats klasik (Public Domain); ilustrasi SVG 100% original.',
 ];
 
-export const HowItWorksModal: React.FC<Props> = ({ open, onClose }) => {
+export const HowItWorksModal: React.FC<Props> = ({
+  open,
+  onClose,
+  onOpenPrivacy,
+}) => {
   if (!open) return null;
 
   return (
@@ -175,7 +180,22 @@ export const HowItWorksModal: React.FC<Props> = ({ open, onClose }) => {
           </div>
         </div>
 
-        <div className="border-t border-[#DAE6FC] bg-white px-5 py-3.5 text-right">
+        <div className="flex items-center justify-between gap-2 border-t border-[#DAE6FC] bg-white px-5 py-3.5">
+          {onOpenPrivacy ? (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenPrivacy();
+              }}
+              className="inline-flex items-center gap-1 text-xs font-extrabold text-[#1842B4] hover:underline"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Kebijakan Privasi
+            </button>
+          ) : (
+            <span />
+          )}
           <button
             type="button"
             onClick={onClose}

@@ -1,8 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Bell,
+  BellOff,
   BookOpen,
   Calendar,
   CalendarDays,
+  CalendarPlus,
   Check,
   CheckCircle2,
   ChevronLeft,
@@ -21,6 +24,17 @@ import {
   getDaysInMonth,
   getMonthsForSystem,
 } from '../lib/calendar-months';
+import {
+  REMINDER_TIME_PRESETS,
+  downloadReminderIcs,
+  getNotificationPermissionState,
+  loadReminderSettings,
+  requestNotificationPermission,
+  saveReminderSettings,
+  sendKhatamBrowserNotification,
+  subscribeReminderSettings,
+  type NotificationPermissionState,
+} from '../lib/khatam-reminder';
 import { getJuzForPage, getPageRangeForJuz } from '../lib/quran-service';
 import {
   calculateKhatamPlan,
@@ -74,6 +88,18 @@ export const KhatamPage: React.FC<KhatamPageProps> = ({
     'per_halaman'
   );
   const [showRapor, setShowRapor] = useState(true);
+  const [reminderSettings, setReminderSettings] = useState(() =>
+    loadReminderSettings()
+  );
+  const [notifPermission, setNotifPermission] =
+    useState<NotificationPermissionState>(() =>
+      getNotificationPermissionState()
+    );
+  const [reminderFeedback, setReminderFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    return subscribeReminderSettings(setReminderSettings);
+  }, []);
 
   const monthOptions = getMonthsForSystem(calendarSystem);
   const dailyMonthOptions = getMonthsForSystem(dailyCfg.calendarSystem);
@@ -187,6 +213,89 @@ export const KhatamPage: React.FC<KhatamPageProps> = ({
       startDay: 1,
     });
     setCalendarMonth(sys, nextMonth, nextYear);
+  };
+
+  const handleToggleReminder = async () => {
+    if (!reminderSettings.enabled) {
+      const perm = await requestNotificationPermission();
+      setNotifPermission(perm);
+      const updated = saveReminderSettings({
+        ...reminderSettings,
+        enabled: true,
+      });
+      setReminderSettings(updated);
+      if (perm === 'granted') {
+        setReminderFeedback(
+          `Pengingat aktif setiap pukul ${updated.timeHHMM}! Notifikasi & banner Beranda akan mengingatkan jika target harian belum terpenuhi.`
+        );
+      } else if (perm === 'denied') {
+        setReminderFeedback(
+          'Izin notifikasi browser ditolak. Banner pengingat di Beranda tetap aktif, atau pakai tombol "Pasang Alarm di Kalender HP (.ics)" di bawah.'
+        );
+      } else {
+        setReminderFeedback(
+          `Pengingat di Beranda aktif pukul ${updated.timeHHMM}. Agar berbunyi walau browser tertutup, pasang juga Alarm Kalender HP (.ics) di bawah.`
+        );
+      }
+    } else {
+      const updated = saveReminderSettings({
+        ...reminderSettings,
+        enabled: false,
+      });
+      setReminderSettings(updated);
+      setReminderFeedback('Pengingat harian dinonaktifkan.');
+    }
+  };
+
+  const handleChangeReminderTime = (timeHHMM: string) => {
+    const updated = saveReminderSettings({
+      ...reminderSettings,
+      timeHHMM,
+      lastNotifiedDate: undefined,
+    });
+    setReminderSettings(updated);
+    setReminderFeedback(`Jam pengingat diatur ke pukul ${updated.timeHHMM}.`);
+  };
+
+  const handleTestNotification = async () => {
+    let perm = getNotificationPermissionState();
+    if (perm === 'default') {
+      perm = await requestNotificationPermission();
+    }
+    setNotifPermission(perm);
+
+    const pagesToday = todayEntry?.pagesRead ?? 0;
+    const remaining = Math.max(0, khatamPlan.pagesPerDay - pagesToday);
+    const body =
+      remaining > 0
+        ? `Hari ini baru terbaca ${pagesToday} dari ${khatamPlan.pagesPerDay} halaman (sisa ${remaining} halaman lagi). Yuk lanjutkan tilawahnya!`
+        : `Masya Allah! Target ${khatamPlan.pagesPerDay} halaman hari ini sudah terpenuhi!`;
+
+    const sent = await sendKhatamBrowserNotification({
+      title: `📖 Tes Pengingat Khatam (${activeMember.name})`,
+      body,
+    });
+
+    if (sent) {
+      setReminderFeedback(
+        'Notifikasi uji coba berhasil dikirim ke perangkat Anda!'
+      );
+    } else {
+      setReminderFeedback(
+        'Browser ini belum mengizinkan notifikasi sistem. Gunakan tombol "Pasang Alarm di Kalender HP (.ics)" agar alarm selalu berbunyi di HP.'
+      );
+    }
+  };
+
+  const handleDownloadIcs = () => {
+    downloadReminderIcs({
+      timeHHMM: reminderSettings.timeHHMM,
+      memberName: activeMember.name,
+      targetPagesPerDay: khatamPlan.pagesPerDay,
+    });
+    setReminderFeedback(
+      `File kalender (.ics) pukul ${reminderSettings.timeHHMM} berhasil diunduh! Buka file tersebut di HP untuk langsung memasang alarm tilawah harian.`
+    );
   };
 
   return (
@@ -905,6 +1014,141 @@ export const KhatamPage: React.FC<KhatamPageProps> = ({
             </div>
           </>
         )}
+      </section>
+
+      {/* PENGINGAT TARGET KHATAM HARIAN (3 LAPIS: NOTIFIKASI, BANNER BERANDA, KALENDER HP .ICS) */}
+      <section
+        data-testid="khatam-reminder-card"
+        className="clay-card space-y-4 p-5"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#DBEAFE] px-2.5 py-0.5 text-[11px] font-extrabold text-[#1842B4]">
+              <Bell className="h-3.5 w-3.5" />
+              PENGINGAT OTOMATIS
+            </span>
+            <h2 className="mt-1 font-display text-xl font-bold text-[#0F172A]">
+              Pengingat Target Khatam Harian
+            </h2>
+            <p className="mt-0.5 text-xs font-semibold text-[#475569]">
+              Dapatkan pengingat otomatis jika target{' '}
+              <strong>{khatamPlan.pagesPerDay} halaman/hari</strong> belum
+              terpenuhi — berhenti otomatis jika target hari ini sudah selesai.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={reminderSettings.enabled}
+            onClick={handleToggleReminder}
+            className={`inline-flex items-center gap-2 rounded-full border-2 px-4 py-2 text-xs font-extrabold transition-colors ${
+              reminderSettings.enabled
+                ? 'border-[#22C55E] bg-[#DCFCE7] text-[#137336]'
+                : 'border-[#DAE6FC] bg-[#F0F6FF] text-[#475569] hover:border-[#2563EB]'
+            }`}
+          >
+            {reminderSettings.enabled ? (
+              <>
+                <Bell className="h-4 w-4" />
+                Pengingat Aktif
+              </>
+            ) : (
+              <>
+                <BellOff className="h-4 w-4" />
+                Aktifkan Pengingat
+              </>
+            )}
+          </button>
+        </div>
+
+        <div className="rounded-2xl border-2 border-[#DAE6FC] bg-[#F8FAFC] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-xs font-extrabold text-[#0F172A]">
+                Pilih Jam Pengingat Harian:
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                {REMINDER_TIME_PRESETS.map((preset) => (
+                  <button
+                    key={preset.timeHHMM}
+                    type="button"
+                    onClick={() => handleChangeReminderTime(preset.timeHHMM)}
+                    className={`rounded-full px-3 py-1.5 text-xs font-extrabold transition-colors ${
+                      reminderSettings.timeHHMM === preset.timeHHMM
+                        ? 'bg-[#2563EB] text-white'
+                        : 'border-2 border-[#DAE6FC] bg-white text-[#475569] hover:border-[#2563EB]'
+                    }`}
+                  >
+                    {preset.timeHHMM} • {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <label
+                htmlFor="khatam-reminder-time"
+                className="text-xs font-bold text-[#475569]"
+              >
+                Jam Khusus:
+              </label>
+              <input
+                id="khatam-reminder-time"
+                type="time"
+                value={reminderSettings.timeHHMM}
+                onChange={(e) => handleChangeReminderTime(e.target.value)}
+                className="rounded-xl border-2 border-[#DAE6FC] bg-white px-3 py-1.5 text-xs font-extrabold text-[#0F172A] outline-none focus:border-[#2563EB]"
+              />
+            </div>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleTestNotification}
+              className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#2563EB] bg-white px-4 py-2 text-xs font-extrabold text-[#2563EB] hover:bg-[#DBEAFE]"
+            >
+              <Bell className="h-3.5 w-3.5" />
+              Tes Notifikasi
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDownloadIcs}
+              className="clay-btn-cta inline-flex items-center gap-1.5 px-4 py-2 text-xs"
+            >
+              <CalendarPlus className="h-4 w-4" />
+              Pasang Alarm di Kalender HP (.ics)
+            </button>
+          </div>
+
+          <p className="mt-3 text-[11px] font-semibold leading-relaxed text-[#475569]">
+            💡 <strong>Tips Android & iPhone:</strong> Tombol{' '}
+            <em>Pasang Alarm di Kalender HP (.ics)</em> membuat pengingat harian
+            di Google Calendar / Apple Calendar sehingga alarm tetap berbunyi
+            tepat waktu meski browser sedang ditutup penuh. Status izin browser:{' '}
+            <strong>
+              {notifPermission === 'granted'
+                ? 'Diizinkan'
+                : notifPermission === 'denied'
+                  ? 'Diblokir browser'
+                  : notifPermission === 'default'
+                    ? 'Belum diminta'
+                    : 'Tidak didukung browser'}
+            </strong>
+            .
+          </p>
+
+          {reminderFeedback && (
+            <div
+              role="status"
+              className="mt-2.5 rounded-xl border border-[#86EFAC] bg-[#F0FDF4] px-3 py-2 text-xs font-bold text-[#14532D]"
+            >
+              {reminderFeedback}
+            </div>
+          )}
+        </div>
       </section>
     </div>
   );

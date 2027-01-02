@@ -55,7 +55,12 @@ const AppShell: React.FC = () => {
       onSelectTab={navigateTo}
       onGoBack={handleGoBack}
     >
-      {activeTab === 'beranda' && <BerandaPage onNavigate={handleNavigate} />}
+      {activeTab === 'beranda' && (
+        <BerandaPage
+          onNavigate={handleNavigate}
+          onOpenMushafPage={handleOpenMushafPage}
+        />
+      )}
       {activeTab === 'khatam' && (
         <KhatamPage
           onLaunchGame={(preset) => handleNavigate('game', preset)}

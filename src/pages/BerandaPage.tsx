@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Award,
+  Bell,
   BookHeart,
   BookOpen,
   Check,
@@ -17,6 +18,7 @@ import {
   Target,
   Users,
   WifiOff,
+  X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
@@ -24,6 +26,11 @@ import {
   getFallbackTimingsForCity,
 } from '../data/indonesia-cities';
 import { computeDateRange } from '../lib/calendar-months';
+import {
+  evaluateKhatamReminderStatus,
+  loadReminderSettings,
+  subscribeReminderSettings,
+} from '../lib/khatam-reminder';
 import {
   fetchPrayerTimings,
   getSalaamPrayerPhase,
@@ -121,9 +128,13 @@ function formatIndonesianDate(date: Date): string {
 
 interface BerandaPageProps {
   onNavigate: (tab: NavTab, preset?: GameLaunchPreset) => void;
+  onOpenMushafPage?: (pageNumber: number) => void;
 }
 
-export const BerandaPage: React.FC<BerandaPageProps> = ({ onNavigate }) => {
+export const BerandaPage: React.FC<BerandaPageProps> = ({
+  onNavigate,
+  onOpenMushafPage,
+}) => {
   const {
     state,
     activeMember,
@@ -142,6 +153,14 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({ onNavigate }) => {
   );
   const [now, setNow] = useState(() => new Date());
   const [previewPhase, setPreviewPhase] = useState<PrayerSkyPhase | null>(null);
+  const [reminderSettings, setReminderSettings] = useState(() =>
+    loadReminderSettings()
+  );
+  const [reminderBannerDismissed, setReminderBannerDismissed] = useState(false);
+
+  useEffect(() => {
+    return subscribeReminderSettings(setReminderSettings);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -238,6 +257,26 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({ onNavigate }) => {
   );
 
   const pagesToday = todayEntry?.pagesRead ?? 0;
+  const nextUnreadPage = useMemo(() => {
+    const doneSet = new Set(activeMember.completedPages ?? []);
+    for (let p = 1; p <= 604; p++) {
+      if (!doneSet.has(p)) return p;
+    }
+    return 604;
+  }, [activeMember.completedPages]);
+
+  const reminderStatus = useMemo(
+    () =>
+      evaluateKhatamReminderStatus({
+        settings: reminderSettings,
+        pagesToday,
+        targetPagesPerDay: khatamPlan.pagesPerDay,
+        memberName: activeMember.name,
+        now,
+      }),
+    [reminderSettings, pagesToday, khatamPlan.pagesPerDay, activeMember.name, now]
+  );
+
   const targetTotalPages =
     604 * (khatamMode === 'harian' ? dailyCfg.targetTimes : activeMember.khatamTarget);
   const khatamProgressPct = Math.min(
@@ -268,6 +307,58 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({ onNavigate }) => {
 
   return (
     <div className="space-y-6">
+      {/* SMART IN-APP KHATAM REMINDER BANNER */}
+      {reminderStatus.shouldShowBanner && !reminderBannerDismissed && (
+        <section
+          data-testid="beranda-khatam-reminder-banner"
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border-[3px] border-[#F6DFB0] bg-gradient-to-r from-[#FFF7E6] via-[#FEF4C7] to-[#FFFBEB] px-4 py-3.5 shadow-sm"
+        >
+          <div className="flex items-start gap-3">
+            <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#FFA200] text-white shadow-xs">
+              <Bell className="h-5 w-5" />
+            </span>
+            <div>
+              <div className="font-display text-sm font-extrabold text-[#78350F] sm:text-base">
+                {reminderStatus.title}
+              </div>
+              <p className="text-xs font-semibold text-[#92400E]">
+                {reminderStatus.body}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                onOpenMushafPage
+                  ? onOpenMushafPage(nextUnreadPage)
+                  : onNavigate('mushaf')
+              }
+              className="clay-btn-primary px-3.5 py-2 text-xs"
+            >
+              Lanjut Baca Hal. {nextUnreadPage}
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('khatam')}
+              className="rounded-full border-2 border-[#D97706] bg-white px-3 py-1.5 text-xs font-extrabold text-[#B45309] hover:bg-[#FEF4C7]"
+            >
+              Target Khatam
+            </button>
+            <button
+              type="button"
+              onClick={() => setReminderBannerDismissed(true)}
+              aria-label="Tutup pengingat sementara"
+              className="rounded-full p-1.5 text-[#92400E] hover:bg-[#FDE68A]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* 1. WAKTU SHOLAT + 2. LOKASI WAKTU SHOLAT + 3. JADWAL SHOLAT */}
       <section
         aria-label="Jadwal Waktu Sholat"

@@ -1,5 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" rx="16" fill="#145346"/>
-  <path d="M36.5 14.5C28.8 15.8 23 22.5 23 30.6C23 39.6 30.3 46.9 39.3 46.9C42.8 46.9 46.1 45.8 48.7 43.9C45.3 48.8 39.6 52 33.1 52C22.6 52 14 43.4 14 32.9C14 23 21.5 14.9 31.1 13.9C33 13.7 34.8 14 36.5 14.5Z" fill="#E6C37A"/>
-  <path d="M43 18L44.6 22.4L49 24L44.6 25.6L43 30L41.4 25.6L37 24L41.4 22.4L43 18Z" fill="#FBF4E4"/>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#1842B4"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="20" y1="10" x2="40" y2="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#bg)"/>
+  <path d="M35.5 11.5C27.5 12.8 22 19.3 22 27C22 35.4 28.8 42.2 37.2 42.2C40.4 42.2 43.3 41.2 45.7 39.5C42.6 43.9 37.4 46.8 31.4 46.8C21.8 46.8 14 39 14 29.4C14 20.3 20.9 12.9 29.8 12C31.7 11.8 33.7 11.2 35.5 11.5Z" fill="url(#gold)"/>
+  <path d="M43 13L44.5 17.2L48.7 18.7L44.5 20.2L43 24.4L41.5 20.2L37.3 18.7L41.5 17.2L43 13Z" fill="#FFFBEB"/>
+  <path d="M14 43C18.5 41 25.5 41.5 31 44.2V53.5C25.5 51 18.5 50.5 14 52.5V43Z" fill="#FFFDF5" stroke="#FFA200" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M50 43C45.5 41 38.5 41.5 33 44.2V53.5C38.5 51 45.5 50.5 50 52.5V43Z" fill="#FFFDF5" stroke="#FFA200" stroke-width="2" stroke-linejoin="round"/>
 </svg>

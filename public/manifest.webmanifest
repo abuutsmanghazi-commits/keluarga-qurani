@@ -1,18 +1,46 @@
 {
+  "id": "./",
   "name": "Keluarga Qur'ani — Keluarga Cinta Al-Qur'an",
   "short_name": "Keluarga Qur'ani",
   "description": "Keluarga Cinta Al-Qur'an - Gemar Membaca, Semangat Menghafal, Tekun Memahami, dan Mengamalkan Al-Qur'an.",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
+  "orientation": "portrait-primary",
   "background_color": "#F0F6FF",
   "theme_color": "#2563EB",
   "lang": "id",
+  "categories": ["education", "lifestyle", "books"],
   "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
     {
       "src": "./favicon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }
