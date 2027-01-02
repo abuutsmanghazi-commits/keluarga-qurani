@@ -149,7 +149,7 @@ body {
 
 /* 15-baris Mushaf Madinah per-halaman line justification */
 .mushaf-page-frame {
-  max-width: 560px;
+  max-width: 540px;
   margin-left: auto;
   margin-right: auto;
 }
@@ -161,25 +161,31 @@ body {
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  line-height: 2.05;
+  line-height: 1.92;
   white-space: nowrap;
 }
 
 .mushaf-line-row-centered {
   justify-content: center;
-  gap: 0.35em;
+  gap: 0.3em;
 }
 
 .mushaf-line-sm {
-  font-size: clamp(0.95rem, 3.6vw, 1.38rem);
+  font-size: clamp(1rem, 4.1vw, 1.48rem);
 }
 
 .mushaf-line-md {
-  font-size: clamp(1.12rem, 4.35vw, 1.7rem);
+  font-size: clamp(1.18rem, 4.85vw, 1.82rem);
 }
 
 .mushaf-line-lg {
-  font-size: clamp(1.26rem, 4.9vw, 1.95rem);
+  font-size: clamp(1.32rem, 5.4vw, 2.08rem);
+}
+
+.mushaf-qcf-line {
+  font-feature-settings: normal;
+  font-kerning: none;
+  letter-spacing: 0;
 }
 
 .ayah-end-badge {

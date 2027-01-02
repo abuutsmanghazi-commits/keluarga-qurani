@@ -250,6 +250,7 @@ export function getPageRangeForJuz(juz: number): { start: number; end: number } 
 
 export interface MushafWordToken {
   text: string;
+  codeV2?: string;
   surahNumber: number;
   ayahNumber: number;
   isEndMarker: boolean;
@@ -279,11 +280,12 @@ export interface MushafPageAyah {
 export interface MushafPageData {
   pageNumber: number;
   juz: number;
+  hizb?: number;
   ayahs: MushafPageAyah[];
   lines?: MushafLine[];
 }
 
-const PAGE_CACHE_PREFIX = 'keluarga_qurani_page_v2_';
+const PAGE_CACHE_PREFIX = 'keluarga_qurani_page_v3_';
 
 function readCachedPage(pageNumber: number): MushafPageData | null {
   try {
@@ -363,7 +365,7 @@ async function fetchPageFromQuranCom(
   safePage: number,
   fetchFn: typeof fetch
 ): Promise<MushafPageData | null> {
-  const url = `https://api.quran.com/api/v4/verses/by_page/${safePage}?words=true&word_fields=text_uthmani,line_number&translations=33&per_page=50`;
+  const url = `https://api.quran.com/api/v4/verses/by_page/${safePage}?words=true&word_fields=text_uthmani,code_v2,line_number&translations=33&per_page=50`;
   const res = await fetchWithTimeout(url, fetchFn);
   if (!res.ok) return null;
 
@@ -371,10 +373,12 @@ async function fetchPageFromQuranCom(
     verses?: Array<{
       verse_key: string;
       juz_number: number;
+      hizb_number?: number;
       words?: Array<{
         char_type_name: string;
         line_number: number;
         text_uthmani?: string;
+        code_v2?: string;
         text?: string;
       }>;
       translations?: Array<{ text: string }>;
@@ -387,12 +391,17 @@ async function fetchPageFromQuranCom(
 
   const lineMap = new Map<number, MushafLine>();
   const ayahs: MushafPageAyah[] = [];
+  let pageHizb: number | undefined;
 
   for (const v of json.verses) {
     const [surahStr, ayahStr] = String(v.verse_key || '').split(':');
     const surahNumber = Number(surahStr);
     const ayahNumber = Number(ayahStr);
     if (!surahNumber || !ayahNumber) continue;
+
+    if (!pageHizb && typeof v.hizb_number === 'number') {
+      pageHizb = v.hizb_number;
+    }
 
     const meta = getSurahMeta(surahNumber);
     const surahNameLatin = meta?.nameLatin ?? `Surat ${surahNumber}`;
@@ -406,9 +415,12 @@ async function fetchPageFromQuranCom(
       const ln = Number(w.line_number) || 1;
       const isEnd = w.char_type_name === 'end';
       const wordText = String(w.text_uthmani ?? w.text ?? '').trim();
-      if (!wordText) continue;
+      const codeV2 = typeof w.code_v2 === 'string' && w.code_v2.trim()
+        ? w.code_v2.trim()
+        : undefined;
+      if (!wordText && !codeV2) continue;
 
-      if (!isEnd) {
+      if (!isEnd && wordText) {
         verseWordTexts.push(wordText);
       }
 
@@ -428,7 +440,8 @@ async function fetchPageFromQuranCom(
       }
 
       lineObj.tokens.push({
-        text: wordText,
+        text: wordText || codeV2 || '',
+        codeV2,
         surahNumber,
         ayahNumber,
         isEndMarker: isEnd,
@@ -456,6 +469,7 @@ async function fetchPageFromQuranCom(
   return {
     pageNumber: safePage,
     juz: ayahs[0]?.juz ?? getJuzForPage(safePage),
+    hizb: pageHizb,
     ayahs,
     lines: lines.length > 0 ? lines : undefined,
   };

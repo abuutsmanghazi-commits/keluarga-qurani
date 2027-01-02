@@ -13,8 +13,10 @@ import {
   Languages,
   Loader2,
   Map as MapIcon,
+  Maximize2,
   Mic,
   MicOff,
+  Minimize2,
   Moon,
   Palette,
   Pause,
@@ -27,6 +29,10 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { AyahAudioButton } from '../components/AyahAudioButton';
+import {
+  BookmarkRibbon,
+  SurahOrnamentBanner,
+} from '../components/MushafOrnaments';
 import { useApp } from '../context/AppContext';
 import { SURAH_META } from '../data/surah-meta';
 import { RECITERS, buildAyahAudioUrl } from '../lib/audio-service';
@@ -36,6 +42,11 @@ import {
   type MushafHifzProfileData,
   type PageMemorizationStrength,
 } from '../lib/mushaf-hifz-storage';
+import {
+  loadQcfPageFont,
+  prefetchQcfPageFont,
+  type QcfVariant,
+} from '../lib/qcf-font-loader';
 import {
   JUZ_START_PAGES,
   fetchMushafPage,
@@ -136,12 +147,16 @@ export const MushafPage: React.FC<MushafPageProps> = ({
   const [readerMode, setReaderMode] = useState<ReaderMode>('reading');
   const [paperTheme, setPaperTheme] = useState<PaperTheme>('madinah');
   const [twoPageSpread, setTwoPageSpread] = useState(false);
-  const [tajweedEnabled, setTajweedEnabled] = useState(false);
+  const [tajweedEnabled, setTajweedEnabled] = useState(true);
+  const [focusMode, setFocusMode] = useState(false);
   const [hifzMode, setHifzMode] = useState<HifzMaskMode>('normal');
   const [revealedAyahKeys, setRevealedAyahKeys] = useState<string[]>([]);
   const [tikrarRepeat, setTikrarRepeat] = useState<1 | 3 | 5 | 7>(1);
   const [showNotesPanel, setShowNotesPanel] = useState(false);
   const [showMemMap, setShowMemMap] = useState(false);
+  const [loadedQcfFonts, setLoadedQcfFonts] = useState<Record<string, string>>(
+    {}
+  );
 
   const [mushafFont, setMushafFont] = useState<MushafFontStyle>(() => {
     try {
@@ -283,6 +298,38 @@ export const MushafPage: React.FC<MushafPageProps> = ({
       active = false;
     };
   }, [twoPageSpread, pageNumber]);
+
+  // Dynamically load official QCF v4 COLRv1 Tajweed (or QCF v2 plain) per-page font
+  const activeQcfVariant: QcfVariant = tajweedEnabled
+    ? 'v4_tajweed'
+    : 'v2_plain';
+
+  useEffect(() => {
+    if (mushafFont !== 'madinah') return;
+    let active = true;
+    const pagesToLoad = twoPageSpread && pageNumber < 604
+      ? [pageNumber, pageNumber + 1]
+      : [pageNumber];
+
+    for (const p of pagesToLoad) {
+      const cacheKey = `${p}_${activeQcfVariant}`;
+      void loadQcfPageFont(p, activeQcfVariant).then((family) => {
+        if (!active || !family) return;
+        setLoadedQcfFonts((prev) =>
+          prev[cacheKey] === family ? prev : { ...prev, [cacheKey]: family }
+        );
+      });
+    }
+
+    // Quietly prefetch next page font for instant page turns
+    if (pageNumber < 604) {
+      prefetchQcfPageFont(pageNumber + 1, activeQcfVariant);
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [pageNumber, twoPageSpread, activeQcfVariant, mushafFont]);
 
   const playAyahAtIndex = (index: number, repeatCount = 1) => {
     if (!pageData || index >= pageData.ayahs.length) {
@@ -463,13 +510,13 @@ export const MushafPage: React.FC<MushafPageProps> = ({
       highlight: 'bg-[#CCFBF1]/70',
     },
     madinah: {
-      sheet: 'bg-[#F6F2E9]',
-      border: 'border-[#E6DEC8]',
+      sheet: 'bg-[#FBF8F1]',
+      border: 'border-[#E8DFC8]',
       text: 'text-[#141413]',
       muted: 'text-[#6B655B]',
-      headerBg: 'bg-[#EFE9DA]',
-      accent: 'text-[#0E7C6B]',
-      highlight: 'bg-[#D1F2EB]',
+      headerBg: 'bg-[#F2ECDD]',
+      accent: 'text-[#8C583A]',
+      highlight: 'bg-[#EFE2C6]',
     },
     night: {
       sheet: 'bg-[#1F2125]',
@@ -490,6 +537,13 @@ export const MushafPage: React.FC<MushafPageProps> = ({
   const renderMushafReadingSheet = (data: MushafPageData) => {
     const firstSurah = data.ayahs[0];
     const seenFirstWordForAyah = new Set<string>();
+    const qcfFontFamily =
+      mushafFont === 'madinah'
+        ? loadedQcfFonts[`${data.pageNumber}_${activeQcfVariant}`] ?? null
+        : null;
+    const useQcfGlyphs = Boolean(qcfFontFamily);
+    const pageHizb =
+      data.hizb ?? Math.min(60, Math.ceil((data.pageNumber / 604) * 60));
 
     const isTokenMasked = (key: string, isFirstWordOfAyah: boolean): boolean => {
       if (hifzMode === 'normal') return false;
@@ -500,12 +554,16 @@ export const MushafPage: React.FC<MushafPageProps> = ({
 
     return (
       <div className="mushaf-page-frame">
-        {/* Minimalist Printed-Mushaf Running Header (Left: Surat, Right: Juz') */}
+        {/* Minimalist Printed-Mushaf Running Header (Left: Surah, Right: Juz • Hizb) */}
         <div
-          className={`mb-4 flex items-center justify-between text-xs font-semibold sm:text-sm ${ps.muted}`}
+          className={`mb-4 flex items-center justify-between pr-9 text-xs font-semibold sm:pr-11 sm:text-sm ${ps.muted}`}
         >
-          <span>Surat {firstSurah?.surahNameLatin ?? "Al-Qur'an"}</span>
-          <span>Juz&apos; {data.juz}</span>
+          <span>{firstSurah?.surahNameLatin ?? "Al-Qur'an"}</span>
+          <span className="inline-flex items-center gap-1.5">
+            <span>Juz {data.juz}</span>
+            <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#A96F4B]" />
+            <span>Hizb {pageHizb}</span>
+          </span>
         </div>
 
         {data.lines && data.lines.length > 0 ? (
@@ -516,24 +574,17 @@ export const MushafPage: React.FC<MushafPageProps> = ({
               return (
                 <div key={`${data.pageNumber}_${line.lineNumber}`}>
                   {line.surahStart && (
-                    <div className="my-3 text-center">
-                      <div
-                        className={`rounded-2xl border py-2 ${ps.headerBg} ${ps.border}`}
-                      >
-                        <div
-                          className={`arabic-text ${mushafFontClass} text-xl font-bold ${ps.text}`}
-                        >
-                          سُورَةُ {line.surahStart.surahNameArabic}
-                        </div>
-                        <div className={`text-[11px] font-bold ${ps.muted}`}>
-                          Surat {line.surahStart.surahNameLatin}
-                        </div>
-                      </div>
+                    <div className="my-2.5 text-center">
+                      <SurahOrnamentBanner
+                        surahNameArabic={line.surahStart.surahNameArabic}
+                        surahNameLatin={line.surahStart.surahNameLatin}
+                        isNight={paperTheme === 'night'}
+                      />
                       {line.surahStart.showBismillah && (
                         <div
                           dir="rtl"
                           lang="ar"
-                          className={`arabic-text ${mushafFontClass} ${mushafLineSizeClass} mt-1.5 text-center ${ps.text}`}
+                          className={`arabic-text ${mushafFontClass} ${mushafLineSizeClass} my-1 text-center ${ps.text}`}
                         >
                           بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
                         </div>
@@ -544,7 +595,14 @@ export const MushafPage: React.FC<MushafPageProps> = ({
                   <div
                     dir="rtl"
                     lang="ar"
-                    className={`mushaf-line-row ${mushafFontClass} ${mushafLineSizeClass} ${ps.text} ${
+                    style={
+                      useQcfGlyphs && qcfFontFamily
+                        ? { fontFamily: `'${qcfFontFamily}', 'KFGQPC Uthmanic Script HAFS', serif` }
+                        : undefined
+                    }
+                    className={`mushaf-line-row ${
+                      useQcfGlyphs ? 'mushaf-qcf-line' : mushafFontClass
+                    } ${mushafLineSizeClass} ${ps.text} ${
                       isSpecialCenteredPage ? 'mushaf-line-row-centered' : ''
                     }`}
                   >
@@ -553,6 +611,58 @@ export const MushafPage: React.FC<MushafPageProps> = ({
                       const selected = selectedAyahKey === key;
                       const isWeak = weakSet.has(key);
 
+                      // When QCF per-page font is active, render authentic KFGQPC QCF v4 COLRv1 glyph (including built-in octagonal floral ayah marker!)
+                      if (useQcfGlyphs && tok.codeV2) {
+                        if (tok.isEndMarker) {
+                          return (
+                            <button
+                              key={`${data.pageNumber}_${line.lineNumber}_end_${tIdx}`}
+                              type="button"
+                              onClick={() => handleTapAyah(key)}
+                              aria-label={`Ayat ${tok.ayahNumber}`}
+                              className={`shrink-0 cursor-pointer rounded px-0.5 transition-transform hover:scale-105 ${
+                                selected ? ps.highlight : ''
+                              } ${isWeak ? 'text-[#B45309]' : ''}`}
+                            >
+                              {tok.codeV2}
+                            </button>
+                          );
+                        }
+
+                        const isFirstWord = !seenFirstWordForAyah.has(key);
+                        if (isFirstWord) seenFirstWordForAyah.add(key);
+                        const masked = isTokenMasked(key, isFirstWord);
+
+                        return (
+                          <span
+                            key={`${data.pageNumber}_${line.lineNumber}_w_${tIdx}`}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => handleTapAyah(key)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                handleTapAyah(key);
+                              }
+                            }}
+                            className={`cursor-pointer rounded px-0.5 transition-all ${
+                              selected ? ps.highlight : 'hover:bg-[#A96F4B]/10'
+                            } ${
+                              isWeak
+                                ? 'underline decoration-[#F59E0B] decoration-dashed decoration-2 underline-offset-4'
+                                : ''
+                            } ${
+                              masked
+                                ? 'select-none bg-[#CBD5E1]/60 text-transparent blur-[5px]'
+                                : ''
+                            }`}
+                          >
+                            {tok.codeV2}
+                          </span>
+                        );
+                      }
+
+                      // Graceful Unicode Uthmani / LPMQ fallback before QCF font loads or offline
                       if (tok.isEndMarker) {
                         return (
                           <button
@@ -591,7 +701,7 @@ export const MushafPage: React.FC<MushafPageProps> = ({
                             }
                           }}
                           className={`cursor-pointer rounded px-0.5 transition-all ${tajweedClass} ${
-                            selected ? ps.highlight : 'hover:bg-[#0D9488]/10'
+                            selected ? ps.highlight : 'hover:bg-[#A96F4B]/10'
                           } ${
                             isWeak
                               ? 'underline decoration-[#F59E0B] decoration-dashed decoration-2 underline-offset-4'
@@ -634,27 +744,20 @@ export const MushafPage: React.FC<MushafPageProps> = ({
                   {isNewSurah && (
                     <div
                       dir="ltr"
-                      className="my-4 text-center"
+                      className="my-3 text-center"
                       style={{ textAlignLast: 'center' }}
                     >
-                      <div
-                        className={`rounded-2xl border py-2 ${ps.headerBg} ${ps.border}`}
-                      >
-                        <div
-                          className={`arabic-text ${mushafFontClass} text-xl font-bold ${ps.text}`}
-                        >
-                          {ayah.surahNameArabic}
-                        </div>
-                        <div className={`text-[11px] font-bold ${ps.muted}`}>
-                          Surat {ayah.surahNameLatin}
-                        </div>
-                      </div>
+                      <SurahOrnamentBanner
+                        surahNameArabic={ayah.surahNameArabic}
+                        surahNameLatin={ayah.surahNameLatin}
+                        isNight={paperTheme === 'night'}
+                      />
                       {ayah.surahNumber !== 1 &&
                         ayah.surahNumber !== 9 &&
                         ayah.numberInSurah === 1 && (
                           <div
                             dir="rtl"
-                            className={`arabic-text ${mushafFontClass} ${mushafLineSizeClass} mt-1.5 text-center ${ps.text}`}
+                            className={`arabic-text ${mushafFontClass} ${mushafLineSizeClass} my-1 text-center ${ps.text}`}
                           >
                             بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
                           </div>
@@ -672,7 +775,7 @@ export const MushafPage: React.FC<MushafPageProps> = ({
                       }
                     }}
                     className={`arabic-text ${mushafFontClass} ${mushafLineSizeClass} cursor-pointer rounded px-0.5 transition-colors ${ps.text} ${
-                      selected ? ps.highlight : 'hover:bg-[#0D9488]/10'
+                      selected ? ps.highlight : 'hover:bg-[#A96F4B]/10'
                     } ${
                       isWeak
                         ? 'underline decoration-[#F59E0B] decoration-dashed decoration-2 underline-offset-4'
@@ -715,16 +818,9 @@ export const MushafPage: React.FC<MushafPageProps> = ({
           </div>
         )}
 
-        {/* Minimalist Bottom-Left Page Number */}
-        <div
-          className={`mt-4 flex items-center justify-between text-xs font-semibold ${ps.muted}`}
-        >
-          <span>{data.pageNumber}</span>
-          <span className="text-[10px] opacity-75">
-            {hifzMode !== 'normal'
-              ? 'Mode Hafalan aktif — ketuk ayat untuk membuka'
-              : 'Ketuk ayat untuk terjemahan, murottal & tanda lemah'}
-          </span>
+        {/* Centered Subtle Page Number matching Mushaf Madinah print */}
+        <div className={`mt-4 text-center text-xs font-semibold sm:text-sm ${ps.muted}`}>
+          {data.pageNumber}
         </div>
       </div>
     );
@@ -732,54 +828,82 @@ export const MushafPage: React.FC<MushafPageProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Top Bar: Title + Reading/Translation Toggle */}
+      {/* Top Bar: Title + Focus Mode + Reading/Translation Toggle */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <span className="inline-block rounded-full bg-[#CCFBF1] px-3 py-0.5 text-xs font-extrabold text-[#0F766E]">
-            MUSHAF 15 BARIS • TAJWID WARNA • MODE HAFALAN & SIMAK MIKROFON
-          </span>
-          <h1 className="mt-1 font-display text-2xl font-extrabold text-[#0F172A] sm:text-3xl">
-            Baca Mushaf Al-Qur'an
-          </h1>
-        </div>
+        {!focusMode && (
+          <div>
+            <span className="inline-block rounded-full bg-[#CCFBF1] px-3 py-0.5 text-xs font-extrabold text-[#0F766E]">
+              MUSHAF QCF V4 TAJWID PER-HURUF • MODE HAFALAN & SIMAK MIKROFON
+            </span>
+            <h1 className="mt-1 font-display text-2xl font-extrabold text-[#0F172A] sm:text-3xl">
+              Baca Mushaf Al-Qur'an
+            </h1>
+          </div>
+        )}
 
-        <div
-          className="inline-flex rounded-full border-2 border-[#CBD5E1] bg-white p-1 shadow-xs"
-          role="tablist"
-          aria-label="Mode tampilan Mushaf"
-        >
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            role="tab"
-            aria-selected={readerMode === 'reading'}
-            onClick={() => setReaderMode('reading')}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-extrabold transition-colors ${
-              readerMode === 'reading'
-                ? 'bg-[#0D9488] text-white'
-                : 'text-[#475569] hover:text-[#0F172A]'
+            onClick={() => setFocusMode((v) => !v)}
+            aria-pressed={focusMode}
+            className={`inline-flex items-center gap-1.5 rounded-full border-2 px-3 py-1.5 text-xs font-extrabold transition-colors ${
+              focusMode
+                ? 'border-[#8C583A] bg-[#8C583A] text-white'
+                : 'border-[#E8DFC8] bg-[#FBF8F1] text-[#6B442A] hover:bg-[#F2ECDD]'
             }`}
           >
-            <BookOpen className="h-3.5 w-3.5" />
-            Reading (Mushaf)
+            {focusMode ? (
+              <>
+                <Minimize2 className="h-3.5 w-3.5" />
+                Tampilkan Pengaturan
+              </>
+            ) : (
+              <>
+                <Maximize2 className="h-3.5 w-3.5" />
+                Mode Baca Penuh
+              </>
+            )}
           </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={readerMode === 'translation'}
-            onClick={() => setReaderMode('translation')}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-extrabold transition-colors ${
-              readerMode === 'translation'
-                ? 'bg-[#0D9488] text-white'
-                : 'text-[#475569] hover:text-[#0F172A]'
-            }`}
+
+          <div
+            className="inline-flex rounded-full border-2 border-[#CBD5E1] bg-white p-1 shadow-xs"
+            role="tablist"
+            aria-label="Mode tampilan Mushaf"
           >
-            <Languages className="h-3.5 w-3.5" />
-            Translation
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={readerMode === 'reading'}
+              onClick={() => setReaderMode('reading')}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-extrabold transition-colors ${
+                readerMode === 'reading'
+                  ? 'bg-[#0D9488] text-white'
+                  : 'text-[#475569] hover:text-[#0F172A]'
+              }`}
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              Reading (Mushaf)
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={readerMode === 'translation'}
+              onClick={() => setReaderMode('translation')}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-extrabold transition-colors ${
+                readerMode === 'translation'
+                  ? 'bg-[#0D9488] text-white'
+                  : 'text-[#475569] hover:text-[#0F172A]'
+              }`}
+            >
+              <Languages className="h-3.5 w-3.5" />
+              Translation
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Navigation + HafalanKu Control Toolbar */}
+      {/* Navigation + HafalanKu Control Toolbar (hidden cleanly in Mode Baca Penuh!) */}
+      {!focusMode && (
       <section className="clay-card space-y-3 p-4">
         {/* Jump Controls: Juz, Page, Surah */}
         <div className="grid gap-2.5 sm:grid-cols-3">
@@ -1202,6 +1326,7 @@ export const MushafPage: React.FC<MushafPageProps> = ({
           </div>
         </div>
       </section>
+      )}
 
       {/* Collapsible Page Notes Panel (HafalanKu Catatan Halaman) */}
       {showNotesPanel && (
@@ -1305,11 +1430,18 @@ export const MushafPage: React.FC<MushafPageProps> = ({
         </section>
       )}
 
-      {/* Clean Mushaf Canvas */}
+      {/* Clean Mushaf Canvas with Copper-Brown Bookmark Ribbon */}
       <section
         data-testid="mushaf-sheet"
-        className={`overflow-hidden rounded-[26px] border-2 shadow-sm transition-colors ${ps.sheet} ${ps.border}`}
+        className={`relative overflow-hidden rounded-[26px] border-2 shadow-sm transition-colors ${ps.sheet} ${ps.border}`}
       >
+        {readerMode === 'reading' && (
+          <BookmarkRibbon
+            bookmarked={isCompleted}
+            onClick={() => toggleCompletedPage(pageNumber)}
+            pageNumber={pageNumber}
+          />
+        )}
         {readerMode === 'translation' && (
           <div
             className={`flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3 text-xs font-bold ${ps.headerBg} ${ps.border} ${ps.muted}`}
@@ -1547,62 +1679,67 @@ export const MushafPage: React.FC<MushafPageProps> = ({
                 </div>
               )}
 
-              {/* HafalanKu Page Memorization Strength Quick Selector */}
-              <div className="mx-auto mt-5 flex max-w-[560px] flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DAE6FC] bg-white/85 px-3.5 py-2.5 text-xs">
-                <span className="font-extrabold text-[#0F172A]">
-                  Kekuatan Hafalan Hal. {pageNumber}:
-                </span>
-                <div className="flex items-center gap-1.5">
-                  {(
-                    [
-                      {
-                        id: 'lemah',
-                        label: 'Lemah',
-                        active: 'bg-[#F59E0B] text-white',
-                      },
-                      {
-                        id: 'lancar',
-                        label: 'Lancar',
-                        active: 'bg-[#2563EB] text-white',
-                      },
-                      {
-                        id: 'mutqin',
-                        label: 'Mutqin',
-                        active: 'bg-[#22C55E] text-white',
-                      },
-                    ] as const
-                  ).map((st) => (
-                    <button
-                      key={st.id}
-                      type="button"
-                      onClick={() => setCurrentPageStrength(st.id)}
-                      aria-pressed={currentPageStrength === st.id}
-                      className={`rounded-full px-3 py-1 text-[11px] font-extrabold transition-colors ${
-                        currentPageStrength === st.id
-                          ? st.active
-                          : 'bg-[#F1F5F9] text-[#475569] hover:bg-[#E2E8F0]'
-                      }`}
-                    >
-                      {st.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              {/* HafalanKu Page Memorization Strength Quick Selector (hidden in Mode Baca Penuh) */}
+              {!focusMode && (
+                <>
+                  <div className="mx-auto mt-5 flex max-w-[560px] flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DAE6FC] bg-white/85 px-3.5 py-2.5 text-xs">
+                    <span className="font-extrabold text-[#0F172A]">
+                      Kekuatan Hafalan Hal. {pageNumber}:
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {(
+                        [
+                          {
+                            id: 'lemah',
+                            label: 'Lemah',
+                            active: 'bg-[#F59E0B] text-white',
+                          },
+                          {
+                            id: 'lancar',
+                            label: 'Lancar',
+                            active: 'bg-[#2563EB] text-white',
+                          },
+                          {
+                            id: 'mutqin',
+                            label: 'Mutqin',
+                            active: 'bg-[#22C55E] text-white',
+                          },
+                        ] as const
+                      ).map((st) => (
+                        <button
+                          key={st.id}
+                          type="button"
+                          onClick={() => setCurrentPageStrength(st.id)}
+                          aria-pressed={currentPageStrength === st.id}
+                          className={`rounded-full px-3 py-1 text-[11px] font-extrabold transition-colors ${
+                            currentPageStrength === st.id
+                              ? st.active
+                              : 'bg-[#F1F5F9] text-[#475569] hover:bg-[#E2E8F0]'
+                          }`}
+                        >
+                          {st.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
 
-              <div
-                data-testid="mushaf-legal-attribution"
-                className={`mt-4 flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border px-3.5 py-2 text-center text-[11px] font-semibold ${ps.headerBg} ${ps.border} ${ps.muted}`}
-              >
-                <ShieldCheck className={`h-3.5 w-3.5 shrink-0 ${ps.accent}`} />
-                <span>
-                  Sumber Resmi: Mushaf 15 Baris Rasm Utsmani 604 Hal (Quran.com /
-                  KFGQPC / Tanzil.net CC BY 3.0) • Terjemahan Kemenag RI • Font{' '}
-                  {mushafFont === 'lpmq'
-                    ? 'LPMQ Kemenag RI'
-                    : 'Utsmani Madinah'}{' '}
-                  • Tanpa modifikasi ayat.
-                </span>
-              </div>
+                  <div
+                    data-testid="mushaf-legal-attribution"
+                    className={`mt-4 flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border px-3.5 py-2 text-center text-[11px] font-semibold ${ps.headerBg} ${ps.border} ${ps.muted}`}
+                  >
+                    <ShieldCheck className={`h-3.5 w-3.5 shrink-0 ${ps.accent}`} />
+                    <span>
+                      Sumber Resmi: Mushaf QCF v4 Tajwid 15 Baris (Quran.com /
+                      KFGQPC / Tanzil.net CC BY 3.0) • Terjemahan Kemenag RI •
+                      Font{' '}
+                      {mushafFont === 'lpmq'
+                        ? 'LPMQ Kemenag RI'
+                        : 'QCF v4 Utsmani Madinah'}{' '}
+                      • Tanpa modifikasi ayat.
+                    </span>
+                  </div>
+                </>
+              )}
             </div>
           ) : null}
         </div>

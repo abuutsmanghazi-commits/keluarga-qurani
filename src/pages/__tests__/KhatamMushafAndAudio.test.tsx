@@ -85,8 +85,24 @@ describe('Khatam per-page, Mushaf Madinah 30 Juz, Makhraj diagram, Dua per-word 
       )
     ).toBe(true);
 
-    fireEvent.click(screen.getByRole('button', { name: /tajwid warna/i }));
+    // Tajwid Warna is active by default (QCF v4 COLRv1) & toggles cleanly
     expect(screen.getByTestId('tajweed-legend')).toBeInTheDocument();
+    const tajwidBtn = screen.getByRole('button', { name: /tajwid warna/i });
+    expect(tajwidBtn).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(tajwidBtn);
+    expect(tajwidBtn).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(tajwidBtn);
+    expect(screen.getByTestId('tajweed-legend')).toBeInTheDocument();
+
+    // Mode Baca Penuh hides toolbar cleanly and restores it
+    const focusBtn = screen.getByRole('button', { name: /mode baca penuh/i });
+    fireEvent.click(focusBtn);
+    expect(
+      screen.getByRole('button', { name: /tampilkan pengaturan/i })
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: /tampilkan pengaturan/i })
+    );
 
     const hiddenBtn = screen.getByRole('button', {
       name: /sembunyikan ayat/i,
