@@ -115,6 +115,14 @@ body {
 }
 
 @font-face {
+  font-family: 'KFGQPC Uthmanic Script HAFS';
+  src:
+    local('KFGQPC Uthmanic Script HAFS'),
+    url('https://cdn.jsdelivr.net/gh/quran/quran.com-frontend-next@master/public/fonts/quran/hafs/uthmanic_hafs/UthmanicHafs1Ver18.woff2') format('woff2');
+  font-display: swap;
+}
+
+@font-face {
   font-family: 'LPMQ IsepMisbah';
   src:
     local('LPMQ IsepMisbah'),
@@ -132,12 +140,63 @@ body {
 }
 
 .mushaf-font-madinah {
-  font-family: 'Amiri Quran', 'KFGQPC Uthmanic Script HAFS', 'Scheherazade New', serif;
+  font-family: 'KFGQPC Uthmanic Script HAFS', 'Amiri Quran', 'Scheherazade New', serif;
 }
 
 .mushaf-font-lpmq {
   font-family: 'LPMQ IsepMisbah', 'Scheherazade New', 'Noto Naskh Arabic', serif;
-  line-height: 2.45;
+}
+
+/* 15-baris Mushaf Madinah per-halaman line justification */
+.mushaf-page-frame {
+  max-width: 560px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.mushaf-line-row {
+  display: flex;
+  flex-direction: row;
+  direction: rtl;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  line-height: 2.05;
+  white-space: nowrap;
+}
+
+.mushaf-line-row-centered {
+  justify-content: center;
+  gap: 0.35em;
+}
+
+.mushaf-line-sm {
+  font-size: clamp(0.95rem, 3.6vw, 1.38rem);
+}
+
+.mushaf-line-md {
+  font-size: clamp(1.12rem, 4.35vw, 1.7rem);
+}
+
+.mushaf-line-lg {
+  font-size: clamp(1.26rem, 4.9vw, 1.95rem);
+}
+
+.ayah-end-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.55em;
+  height: 1.55em;
+  padding: 0 0.22em;
+  border-radius: 9999px;
+  border: 1.5px solid #1E9E89;
+  background-color: #E2F5F1;
+  color: #0E7C6B;
+  font-size: 0.56em;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: middle;
 }
 
 .arabic-size-sm {

@@ -248,6 +248,24 @@ export function getPageRangeForJuz(juz: number): { start: number; end: number } 
   return { start, end };
 }
 
+export interface MushafWordToken {
+  text: string;
+  surahNumber: number;
+  ayahNumber: number;
+  isEndMarker: boolean;
+}
+
+export interface MushafLine {
+  lineNumber: number;
+  tokens: MushafWordToken[];
+  surahStart?: {
+    surahNumber: number;
+    surahNameLatin: string;
+    surahNameArabic: string;
+    showBismillah: boolean;
+  };
+}
+
 export interface MushafPageAyah {
   surahNumber: number;
   surahNameLatin: string;
@@ -262,9 +280,10 @@ export interface MushafPageData {
   pageNumber: number;
   juz: number;
   ayahs: MushafPageAyah[];
+  lines?: MushafLine[];
 }
 
-const PAGE_CACHE_PREFIX = 'keluarga_qurani_page_v1_';
+const PAGE_CACHE_PREFIX = 'keluarga_qurani_page_v2_';
 
 function readCachedPage(pageNumber: number): MushafPageData | null {
   try {
@@ -332,6 +351,116 @@ function buildOfflineFallbackPage(pageNumber: number): MushafPageData | null {
   return null;
 }
 
+function stripHtmlTags(raw: string): string {
+  return raw
+    .replace(/<sup[^>]*>[\s\S]*?<\/sup>/gi, '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+async function fetchPageFromQuranCom(
+  safePage: number,
+  fetchFn: typeof fetch
+): Promise<MushafPageData | null> {
+  const url = `https://api.quran.com/api/v4/verses/by_page/${safePage}?words=true&word_fields=text_uthmani,line_number&translations=33&per_page=50`;
+  const res = await fetchWithTimeout(url, fetchFn);
+  if (!res.ok) return null;
+
+  const json = (await res.json()) as {
+    verses?: Array<{
+      verse_key: string;
+      juz_number: number;
+      words?: Array<{
+        char_type_name: string;
+        line_number: number;
+        text_uthmani?: string;
+        text?: string;
+      }>;
+      translations?: Array<{ text: string }>;
+    }>;
+  };
+
+  if (!Array.isArray(json.verses) || json.verses.length === 0) {
+    return null;
+  }
+
+  const lineMap = new Map<number, MushafLine>();
+  const ayahs: MushafPageAyah[] = [];
+
+  for (const v of json.verses) {
+    const [surahStr, ayahStr] = String(v.verse_key || '').split(':');
+    const surahNumber = Number(surahStr);
+    const ayahNumber = Number(ayahStr);
+    if (!surahNumber || !ayahNumber) continue;
+
+    const meta = getSurahMeta(surahNumber);
+    const surahNameLatin = meta?.nameLatin ?? `Surat ${surahNumber}`;
+    const surahNameArabic = meta?.nameArabic ?? '';
+    const words = Array.isArray(v.words) ? v.words : [];
+
+    const verseWordTexts: string[] = [];
+    let attachedSurahHeader = false;
+
+    for (const w of words) {
+      const ln = Number(w.line_number) || 1;
+      const isEnd = w.char_type_name === 'end';
+      const wordText = String(w.text_uthmani ?? w.text ?? '').trim();
+      if (!wordText) continue;
+
+      if (!isEnd) {
+        verseWordTexts.push(wordText);
+      }
+
+      if (!lineMap.has(ln)) {
+        lineMap.set(ln, { lineNumber: ln, tokens: [] });
+      }
+      const lineObj = lineMap.get(ln)!;
+
+      if (ayahNumber === 1 && !attachedSurahHeader && !isEnd) {
+        attachedSurahHeader = true;
+        lineObj.surahStart = {
+          surahNumber,
+          surahNameLatin,
+          surahNameArabic,
+          showBismillah: surahNumber !== 1 && surahNumber !== 9,
+        };
+      }
+
+      lineObj.tokens.push({
+        text: wordText,
+        surahNumber,
+        ayahNumber,
+        isEndMarker: isEnd,
+      });
+    }
+
+    const rawTrans = v.translations?.[0]?.text;
+    ayahs.push({
+      surahNumber,
+      surahNameLatin,
+      surahNameArabic,
+      numberInSurah: ayahNumber,
+      text: verseWordTexts.join(' ').trim(),
+      translationId: rawTrans ? stripHtmlTags(rawTrans) : undefined,
+      juz: Number(v.juz_number) || getJuzForPage(safePage),
+    });
+  }
+
+  if (ayahs.length === 0) return null;
+
+  const lines = Array.from(lineMap.values()).sort(
+    (a, b) => a.lineNumber - b.lineNumber
+  );
+
+  return {
+    pageNumber: safePage,
+    juz: ayahs[0]?.juz ?? getJuzForPage(safePage),
+    ayahs,
+    lines: lines.length > 0 ? lines : undefined,
+  };
+}
+
 export async function fetchMushafPage(
   pageNumber: number,
   fetchFn: typeof fetch = fetch
@@ -342,6 +471,18 @@ export async function fetchMushafPage(
     return { data: cached, source: 'cache' };
   }
 
+  // 1. Primary: Official Quran.com v4 API with exact 15-line Mushaf Madinah coordinates + Kemenag RI translation
+  try {
+    const quranComData = await fetchPageFromQuranCom(safePage, fetchFn);
+    if (quranComData) {
+      writeCachedPage(quranComData);
+      return { data: quranComData, source: 'network' };
+    }
+  } catch {
+    // Fall through cleanly to AlQuran.cloud
+  }
+
+  // 2. Secondary: AlQuran.cloud verified Uthmani 604-page endpoint
   try {
     const [arRes, idRes] = await Promise.all([
       fetchWithTimeout(
