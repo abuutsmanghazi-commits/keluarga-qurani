@@ -103,3 +103,68 @@ export function clampDayForMonth(
   const maxDays = getDaysInMonth(system, monthIndex, year);
   return Math.max(1, Math.min(maxDays, Math.round(day)));
 }
+
+export interface ComputedDateRange {
+  startDay: number;
+  startMonth: number;
+  startYear: number;
+  endDay: number;
+  endMonth: number;
+  endYear: number;
+  startLabel: string;
+  endLabel: string;
+}
+
+export function computeDateRange(
+  system: CalendarSystem,
+  startYear: number,
+  startMonth: number,
+  startDay: number,
+  totalDays: number
+): ComputedDateRange {
+  const safeStartMonth = Math.max(1, Math.min(12, Math.round(startMonth) || 1));
+  const safeStartDay = clampDayForMonth(
+    startDay,
+    system,
+    safeStartMonth,
+    startYear
+  );
+  const safeTotal = Math.max(1, Math.min(365, Math.round(totalDays) || 1));
+
+  let curYear = startYear;
+  let curMonth = safeStartMonth;
+  let curDay = safeStartDay;
+  let remaining = safeTotal - 1;
+
+  while (remaining > 0) {
+    const dim = getDaysInMonth(system, curMonth, curYear);
+    const spaceInMonth = dim - curDay;
+    if (remaining <= spaceInMonth) {
+      curDay += remaining;
+      remaining = 0;
+    } else {
+      remaining -= spaceInMonth + 1;
+      curDay = 1;
+      curMonth += 1;
+      if (curMonth > 12) {
+        curMonth = 1;
+        curYear += 1;
+      }
+    }
+  }
+
+  const startMonthInfo = getMonthInfo(system, safeStartMonth, startYear);
+  const endMonthInfo = getMonthInfo(system, curMonth, curYear);
+  const suffix = system === 'hijri' ? ' H' : '';
+
+  return {
+    startDay: safeStartDay,
+    startMonth: safeStartMonth,
+    startYear,
+    endDay: curDay,
+    endMonth: curMonth,
+    endYear: curYear,
+    startLabel: `${safeStartDay} ${startMonthInfo.name} ${startYear}${suffix}`,
+    endLabel: `${curDay} ${endMonthInfo.name} ${curYear}${suffix}`,
+  };
+}

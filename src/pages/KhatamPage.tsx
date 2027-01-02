@@ -2,18 +2,23 @@ import React, { useMemo, useState } from 'react';
 import {
   BookOpen,
   Calendar,
-  CalendarCheck,
+  CalendarDays,
   Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  FileBarChart2,
   Flame,
+  Printer,
+  Share2,
   Target,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
   DEFAULT_HIJRI_YEAR,
   DEFAULT_MASEHI_YEAR,
+  computeDateRange,
+  getDaysInMonth,
   getMonthsForSystem,
 } from '../lib/calendar-months';
 import { getJuzForPage, getPageRangeForJuz } from '../lib/quran-service';
@@ -22,8 +27,9 @@ import {
   calculateMemberStreak,
   getCompletedJuzCount,
 } from '../lib/ramadan-math';
+import { buildRaporKhatam, buildWhatsAppKhatamRaporUrl } from '../lib/rewards';
+import { createDefaultDailyKhatamConfig } from '../lib/storage';
 import type { GameLaunchPreset, PrayerSlot } from '../types/app';
-import { MutabaahPage } from './MutabaahPage';
 
 const PRAYER_SLOTS: Array<{ id: PrayerSlot; label: string }> = [
   { id: 'subuh', label: 'Subuh' },
@@ -33,13 +39,14 @@ const PRAYER_SLOTS: Array<{ id: PrayerSlot; label: string }> = [
   { id: 'isya', label: 'Isya' },
 ];
 
+const DAILY_PRESET_DAYS = [7, 15, 30, 60];
+
 interface KhatamPageProps {
   onLaunchGame: (preset: GameLaunchPreset) => void;
   onOpenMushafPage: (pageNumber: number) => void;
 }
 
 export const KhatamPage: React.FC<KhatamPageProps> = ({
-  onLaunchGame,
   onOpenMushafPage,
 }) => {
   const {
@@ -52,17 +59,42 @@ export const KhatamPage: React.FC<KhatamPageProps> = ({
     daysInActiveMonth,
     setCalendarMonth,
     updateMemberKhatam,
+    setKhatamMode,
+    updateDailyKhatamConfig,
     toggleKhatamPrayer,
     toggleCompletedPage,
     markNextPageCompleted,
   } = useApp();
 
-  const [subTab, setSubTab] = useState<'khatam' | 'mutabaah'>('khatam');
+  const khatamMode = activeMember.khatamMode ?? 'bulanan';
+  const dailyCfg =
+    activeMember.dailyKhatamConfig ?? createDefaultDailyKhatamConfig();
+
   const [trackingMode, setTrackingMode] = useState<'per_halaman' | 'lima_waktu'>(
     'per_halaman'
   );
+  const [showRapor, setShowRapor] = useState(true);
 
   const monthOptions = getMonthsForSystem(calendarSystem);
+  const dailyMonthOptions = getMonthsForSystem(dailyCfg.calendarSystem);
+  const maxStartDay = getDaysInMonth(
+    dailyCfg.calendarSystem,
+    dailyCfg.startMonth,
+    dailyCfg.startYear
+  );
+
+  const dailyRange = useMemo(
+    () =>
+      computeDateRange(
+        dailyCfg.calendarSystem,
+        dailyCfg.startYear,
+        dailyCfg.startMonth,
+        Math.min(dailyCfg.startDay, maxStartDay),
+        dailyCfg.totalDays
+      ),
+    [dailyCfg, maxStartDay]
+  );
+
   const completedPages = activeMember.completedPages ?? [];
   const completedSet = useMemo(() => new Set(completedPages), [completedPages]);
 
@@ -84,11 +116,17 @@ export const KhatamPage: React.FC<KhatamPageProps> = ({
     (_, i) => juzRange.start + i
   );
 
+  const effectiveTargetTimes =
+    khatamMode === 'harian' ? dailyCfg.targetTimes : activeMember.khatamTarget;
+  const effectiveTotalDays =
+    khatamMode === 'harian' ? dailyCfg.totalDays : daysInActiveMonth;
+
   const khatamPlan = calculateKhatamPlan(
-    activeMember.khatamTarget,
-    activeMember.customPagesPerDay,
-    daysInActiveMonth
+    effectiveTargetTimes,
+    khatamMode === 'bulanan' ? activeMember.customPagesPerDay : undefined,
+    effectiveTotalDays
   );
+
   const todayEntry = activeMember.mutabaahByDay[state.ramadanDay];
   const streak = calculateMemberStreak(
     activeMember.mutabaahByDay,
@@ -100,406 +138,774 @@ export const KhatamPage: React.FC<KhatamPageProps> = ({
     Math.round((completedPages.length / 604) * 100)
   );
 
+  const raporKhatam = useMemo(
+    () =>
+      buildRaporKhatam({
+        memberName: activeMember.name,
+        modeLabel:
+          khatamMode === 'harian'
+            ? `Khatam Harian (${dailyCfg.totalDays} hari)`
+            : 'Khatam Bulanan',
+        periodLabel:
+          khatamMode === 'harian'
+            ? `${dailyRange.startLabel} – ${dailyRange.endLabel}`
+            : activeMonthLabel,
+        targetTimes: effectiveTargetTimes,
+        totalDays: effectiveTotalDays,
+        currentDayInPeriod: state.ramadanDay,
+        completedPagesCount: completedPages.length,
+        streakDays: streak,
+      }),
+    [
+      activeMember.name,
+      khatamMode,
+      dailyCfg.totalDays,
+      dailyRange.startLabel,
+      dailyRange.endLabel,
+      activeMonthLabel,
+      effectiveTargetTimes,
+      effectiveTotalDays,
+      state.ramadanDay,
+      completedPages.length,
+      streak,
+    ]
+  );
+
   const handleCompleteOnePage = () => {
     const marked = markNextPageCompleted();
     setJustCheckedPage(marked);
     setSelectedJuz(getJuzForPage(Math.min(604, marked + 1)));
   };
 
+  const handleSwitchDailyCalendar = (sys: 'hijri' | 'masehi') => {
+    const nextMonth = sys === 'hijri' ? 9 : new Date().getMonth() + 1;
+    const nextYear = sys === 'hijri' ? DEFAULT_HIJRI_YEAR : DEFAULT_MASEHI_YEAR;
+    updateDailyKhatamConfig({
+      calendarSystem: sys,
+      startMonth: nextMonth,
+      startYear: nextYear,
+      startDay: 1,
+    });
+    setCalendarMonth(sys, nextMonth, nextYear);
+  };
+
   return (
     <div className="space-y-5">
       <div>
         <span className="inline-block rounded-full bg-[#FEF4C7] px-3 py-0.5 text-xs font-extrabold text-[#B45309]">
-          MENU UTAMA TARGET KHATAM BULANAN & MUTABA'AH
+          TARGET KHATAM AL-QUR'AN
         </span>
         <h1 className="mt-1 font-display text-2xl font-extrabold text-[#0F172A] sm:text-3xl">
           Target Khatam {activeMonthLabel} — {activeMember.name}
         </h1>
         <p className="mt-0.5 text-sm font-semibold text-[#475569]">
-          Target khatam aktif untuk setiap bulan (Hijriyah & Masehi). Centang
-          setelah selesai baca 1 halaman (604 halaman Mushaf Madinah) atau per 5
-          waktu shalat.
+          Pilih mode Target Khatam Harian (tentukan jumlah hari & rentang tanggal)
+          atau Target Khatam Bulanan (1x / 2x / 3x dalam 1 bulan).
         </p>
       </div>
 
-      {/* Monthly Hijriyah & Masehi Calendar Selector */}
-      <section
-        aria-label="Pilih bulan target khatam"
-        className="clay-card flex flex-wrap items-center justify-between gap-3 p-4"
+      {/* 2 Pilihan Mode Utama: Target Khatam Harian vs Target Khatam Bulanan */}
+      <div
+        className="grid grid-cols-2 gap-2.5 rounded-3xl border-[3px] border-[#DAE6FC] bg-white p-2"
+        role="tablist"
+        aria-label="Pilih mode target khatam"
       >
-        <div className="flex items-center gap-2">
-          <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-[#DBEAFE] text-[#2563EB]">
-            <Calendar className="h-5 w-5" />
-          </div>
-          <div>
-            <div className="text-[11px] font-extrabold text-[#1842B4]">
-              PERIODE BULAN TARGET KHATAM
-            </div>
-            <div className="font-display text-base font-extrabold text-[#0F172A]">
-              {activeMonthLabel}{' '}
-              <span className="text-xs font-bold text-[#475569]">
-                ({daysInActiveMonth} hari)
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div
-            className="inline-flex rounded-full border-2 border-[#DAE6FC] bg-[#F0F6FF] p-1"
-            role="group"
-            aria-label="Pilih sistem kalender"
-          >
-            <button
-              type="button"
-              onClick={() =>
-                setCalendarMonth(
-                  'hijri',
-                  calendarSystem === 'hijri' ? selectedMonth : 9,
-                  DEFAULT_HIJRI_YEAR
-                )
-              }
-              aria-pressed={calendarSystem === 'hijri'}
-              className={`rounded-full px-3 py-1 text-xs font-extrabold transition-colors ${
-                calendarSystem === 'hijri'
-                  ? 'bg-[#2563EB] text-white'
-                  : 'text-[#475569]'
-              }`}
-            >
-              Hijriyah
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                setCalendarMonth(
-                  'masehi',
-                  calendarSystem === 'masehi'
-                    ? selectedMonth
-                    : new Date().getMonth() + 1,
-                  DEFAULT_MASEHI_YEAR
-                )
-              }
-              aria-pressed={calendarSystem === 'masehi'}
-              className={`rounded-full px-3 py-1 text-xs font-extrabold transition-colors ${
-                calendarSystem === 'masehi'
-                  ? 'bg-[#2563EB] text-white'
-                  : 'text-[#475569]'
-              }`}
-            >
-              Masehi
-            </button>
-          </div>
-
-          <label htmlFor="khatam-month-select" className="sr-only">
-            Pilih bulan
-          </label>
-          <select
-            id="khatam-month-select"
-            value={selectedMonth}
-            onChange={(e) =>
-              setCalendarMonth(
-                calendarSystem,
-                Number(e.target.value),
-                selectedYear
-              )
-            }
-            className="rounded-xl border-2 border-[#DAE6FC] bg-[#F0F6FF] px-3 py-1.5 text-xs font-extrabold text-[#0F172A] outline-none focus:border-[#2563EB]"
-          >
-            {monthOptions.map((m) => (
-              <option key={m.index} value={m.index}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-
-          <div className="inline-flex items-center gap-1 rounded-xl border-2 border-[#DAE6FC] bg-[#F0F6FF] px-1.5 py-1">
-            <button
-              type="button"
-              onClick={() =>
-                setCalendarMonth(
-                  calendarSystem,
-                  selectedMonth,
-                  selectedYear - 1
-                )
-              }
-              aria-label="Tahun sebelumnya"
-              className="rounded-lg p-1 text-[#475569] hover:bg-white"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" />
-            </button>
-            <span className="min-w-[54px] text-center text-xs font-extrabold text-[#0F172A]">
-              {selectedYear}
-              {calendarSystem === 'hijri' ? ' H' : ''}
-            </span>
-            <button
-              type="button"
-              onClick={() =>
-                setCalendarMonth(
-                  calendarSystem,
-                  selectedMonth,
-                  selectedYear + 1
-                )
-              }
-              aria-label="Tahun berikutnya"
-              className="rounded-lg p-1 text-[#475569] hover:bg-white"
-            >
-              <ChevronRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-      </section>
-
-      {/* Top Sub-tab Switcher: Target Khatam vs Mutaba'ah & Rapor */}
-      <div className="grid grid-cols-2 gap-2.5 rounded-3xl border-[3px] border-[#DAE6FC] bg-white p-2">
         <button
           type="button"
-          onClick={() => setSubTab('khatam')}
-          className={`flex items-center justify-center gap-2 rounded-2xl py-3 font-display text-sm font-bold sm:text-base ${
-            subTab === 'khatam'
+          role="tab"
+          aria-selected={khatamMode === 'harian'}
+          onClick={() => setKhatamMode('harian')}
+          className={`flex items-center justify-center gap-2 rounded-2xl py-3 font-display text-sm font-bold transition-colors sm:text-base ${
+            khatamMode === 'harian'
+              ? 'bg-[#FFA200] text-[#2B1A00] shadow-sm'
+              : 'text-[#475569] hover:bg-[#FEF4C7]/50'
+          }`}
+        >
+          <CalendarDays className="h-4 w-4" />
+          Target Khatam Harian
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={khatamMode === 'bulanan'}
+          onClick={() => setKhatamMode('bulanan')}
+          className={`flex items-center justify-center gap-2 rounded-2xl py-3 font-display text-sm font-bold transition-colors sm:text-base ${
+            khatamMode === 'bulanan'
               ? 'bg-[#2563EB] text-white shadow-sm'
               : 'text-[#475569] hover:bg-[#F0F6FF]'
           }`}
         >
           <Target className="h-4 w-4" />
-          Target Khatam ({completedPages.length}/604 hal)
-        </button>
-        <button
-          type="button"
-          onClick={() => setSubTab('mutabaah')}
-          className={`flex items-center justify-center gap-2 rounded-2xl py-3 font-display text-sm font-bold sm:text-base ${
-            subTab === 'mutabaah'
-              ? 'bg-[#22C55E] text-white shadow-sm'
-              : 'text-[#475569] hover:bg-[#DCFCE7]/50'
-          }`}
-        >
-          <CalendarCheck className="h-4 w-4" />
-          Mutaba'ah & Rapor
+          Target Khatam Bulanan
         </button>
       </div>
 
-      {subTab === 'mutabaah' ? (
-        <MutabaahPage onLaunchGame={onLaunchGame} />
-      ) : (
-        <div className="space-y-5">
-          {/* Khatam Overview Card */}
-          <section className="clay-card-warm p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* ALUR LANGKAH BERURUTAN: HARIAN ATAU BULANAN */}
+      {khatamMode === 'harian' ? (
+        <section
+          aria-label="Alur Target Khatam Harian"
+          className="clay-card space-y-4 p-5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="rounded-full bg-[#FEF4C7] px-2.5 py-0.5 text-[11px] font-extrabold text-[#B45309]">
+                ALUR TARGET KHATAM HARIAN
+              </span>
+              <h2 className="mt-1 font-display text-lg font-extrabold text-[#0F172A]">
+                Susun Jadwal Khatam Harianmu
+              </h2>
+            </div>
+            <span className="rounded-full bg-[#DBEAFE] px-3 py-1 text-xs font-extrabold text-[#1842B4]">
+              {khatamPlan.pagesPerDay} hal/hari ({khatamPlan.pagesPerPrayer} hal/shalat)
+            </span>
+          </div>
+
+          {/* Langkah 1: Tentukan target khatam & jumlah hari */}
+          <div className="rounded-2xl border-2 border-[#DAE6FC] bg-[#F8FAFC] p-4">
+            <div className="flex items-center gap-2">
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#2563EB] text-xs font-extrabold text-white">
+                1
+              </span>
+              <h3 className="text-sm font-extrabold text-[#0F172A]">
+                Tentukan Target Khatam & Jumlah Hari
+              </h3>
+            </div>
+
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <div>
-                <div className="font-display text-2xl font-extrabold text-[#0F172A]">
-                  {completedPages.length} / 604 Halaman Selesai
+                <span className="mb-1.5 block text-xs font-bold text-[#475569]">
+                  Target Khatam
+                </span>
+                <div className="flex gap-1.5">
+                  {[1, 2, 3].map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => updateDailyKhatamConfig({ targetTimes: t })}
+                      className={`flex-1 rounded-full py-1.5 text-xs font-extrabold ${
+                        dailyCfg.targetTimes === t
+                          ? 'bg-[#2563EB] text-white'
+                          : 'border-2 border-[#DAE6FC] bg-white text-[#475569]'
+                      }`}
+                    >
+                      {t}x Khatam
+                    </button>
+                  ))}
                 </div>
-                <p className="text-xs font-bold text-[#78350F]">
-                  Setara {completedJuz} Juz • Target {activeMember.khatamTarget}x
-                  khatam di {activeMonthLabel} ({khatamPlan.pagesPerDay} hal/hari)
-                </p>
               </div>
 
-              <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-xs font-extrabold text-[#B45309]">
-                  <Flame className="h-3.5 w-3.5 text-[#F59E0B]" />
-                  Streak {streak} hr
-                </span>
-                <span className="rounded-full bg-[#2563EB] px-3 py-1 text-xs font-extrabold text-white">
-                  {overallPagePct}%
-                </span>
+              <div>
+                <label
+                  htmlFor="daily-total-days"
+                  className="mb-1.5 block text-xs font-bold text-[#475569]"
+                >
+                  Dalam Berapa Hari?
+                </label>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {DAILY_PRESET_DAYS.map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => updateDailyKhatamConfig({ totalDays: d })}
+                      className={`rounded-full px-3 py-1 text-xs font-extrabold ${
+                        dailyCfg.totalDays === d
+                          ? 'bg-[#FFA200] text-[#2B1A00]'
+                          : 'border-2 border-[#DAE6FC] bg-white text-[#475569]'
+                      }`}
+                    >
+                      {d} hr
+                    </button>
+                  ))}
+                  <input
+                    id="daily-total-days"
+                    type="number"
+                    min={1}
+                    max={365}
+                    value={dailyCfg.totalDays}
+                    onChange={(e) =>
+                      updateDailyKhatamConfig({
+                        totalDays: Number(e.target.value) || 1,
+                      })
+                    }
+                    className="w-16 rounded-xl border-2 border-[#DAE6FC] bg-white px-2 py-1 text-center text-xs font-extrabold text-[#0F172A] outline-none focus:border-[#2563EB]"
+                  />
+                </div>
               </div>
             </div>
+          </div>
 
-            <div className="mt-3 h-3.5 w-full overflow-hidden rounded-full bg-white">
+          {/* Langkah 2: Pilih Kalender (Hijriyah/Masehi), Bulan, & Rentang Tanggal */}
+          <div className="rounded-2xl border-2 border-[#DAE6FC] bg-[#F8FAFC] p-4">
+            <div className="flex items-center gap-2">
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#2563EB] text-xs font-extrabold text-white">
+                2
+              </span>
+              <h3 className="text-sm font-extrabold text-[#0F172A]">
+                Pilih Bulan (Hijriyah / Masehi) & Tanggal Mulai
+              </h3>
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center gap-2.5">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-[#2563EB] to-[#22C55E] transition-all"
-                style={{ width: `${overallPagePct}%` }}
-              />
+                className="inline-flex rounded-full border-2 border-[#DAE6FC] bg-white p-1"
+                role="group"
+                aria-label="Pilih kalender khatam harian"
+              >
+                <button
+                  type="button"
+                  onClick={() => handleSwitchDailyCalendar('hijri')}
+                  aria-pressed={dailyCfg.calendarSystem === 'hijri'}
+                  className={`rounded-full px-3 py-1 text-xs font-extrabold ${
+                    dailyCfg.calendarSystem === 'hijri'
+                      ? 'bg-[#2563EB] text-white'
+                      : 'text-[#475569]'
+                  }`}
+                >
+                  Hijriyah
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSwitchDailyCalendar('masehi')}
+                  aria-pressed={dailyCfg.calendarSystem === 'masehi'}
+                  className={`rounded-full px-3 py-1 text-xs font-extrabold ${
+                    dailyCfg.calendarSystem === 'masehi'
+                      ? 'bg-[#2563EB] text-white'
+                      : 'text-[#475569]'
+                  }`}
+                >
+                  Masehi
+                </button>
+              </div>
+
+              <div>
+                <label htmlFor="daily-start-day" className="sr-only">
+                  Tanggal mulai
+                </label>
+                <select
+                  id="daily-start-day"
+                  value={Math.min(dailyCfg.startDay, maxStartDay)}
+                  onChange={(e) =>
+                    updateDailyKhatamConfig({ startDay: Number(e.target.value) })
+                  }
+                  className="rounded-xl border-2 border-[#DAE6FC] bg-white px-3 py-1.5 text-xs font-extrabold text-[#0F172A]"
+                >
+                  {Array.from({ length: maxStartDay }, (_, i) => i + 1).map(
+                    (d) => (
+                      <option key={d} value={d}>
+                        Tanggal {d}
+                      </option>
+                    )
+                  )}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="daily-start-month" className="sr-only">
+                  Bulan mulai
+                </label>
+                <select
+                  id="daily-start-month"
+                  value={dailyCfg.startMonth}
+                  onChange={(e) => {
+                    const m = Number(e.target.value);
+                    updateDailyKhatamConfig({ startMonth: m });
+                    setCalendarMonth(
+                      dailyCfg.calendarSystem,
+                      m,
+                      dailyCfg.startYear
+                    );
+                  }}
+                  className="rounded-xl border-2 border-[#DAE6FC] bg-white px-3 py-1.5 text-xs font-extrabold text-[#0F172A]"
+                >
+                  {dailyMonthOptions.map((m) => (
+                    <option key={m.index} value={m.index}>
+                      {m.name} {dailyCfg.startYear}
+                      {dailyCfg.calendarSystem === 'hijri' ? ' H' : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
-            {/* Target Khatam Multiplier */}
-            <div className="mt-4 flex flex-wrap items-center gap-2">
+            {/* Ringkasan Rentang Tanggal Otomatis */}
+            <div className="mt-3 rounded-2xl border-2 border-[#93C5FD] bg-[#DBEAFE]/45 p-3 text-xs font-bold text-[#0F172A]">
+              <div>
+                📅 <strong>Rentang Target:</strong>{' '}
+                <span className="text-[#1842B4]">{dailyRange.startLabel}</span>{' '}
+                sampai{' '}
+                <span className="text-[#1842B4]">{dailyRange.endLabel}</span> (
+                {dailyCfg.totalDays} hari)
+              </div>
+              <div className="mt-1 text-[#334155]">
+                🎯 Target {dailyCfg.targetTimes}x Khatam ({604 * dailyCfg.targetTimes}{' '}
+                halaman) → baca{' '}
+                <strong>{khatamPlan.pagesPerDay} halaman/hari</strong> (sekitar{' '}
+                <strong>{khatamPlan.pagesPerPrayer} halaman</strong> tiap selesai
+                shalat fardhu).
+              </div>
+            </div>
+          </div>
+        </section>
+      ) : (
+        /* ALUR TARGET KHATAM BULANAN */
+        <section
+          aria-label="Alur Target Khatam Bulanan"
+          className="clay-card space-y-4 p-5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="rounded-full bg-[#DBEAFE] px-2.5 py-0.5 text-[11px] font-extrabold text-[#1842B4]">
+                ALUR TARGET KHATAM BULANAN
+              </span>
+              <h2 className="mt-1 font-display text-lg font-extrabold text-[#0F172A]">
+                Atur Target Khatam 1 Bulan Penuh
+              </h2>
+            </div>
+            <span className="rounded-full bg-[#FEF4C7] px-3 py-1 text-xs font-extrabold text-[#B45309]">
+              {activeMonthLabel} ({daysInActiveMonth} hari)
+            </span>
+          </div>
+
+          {/* Langkah 1: Pilih 1x, 2x, atau 3x Khatam */}
+          <div className="rounded-2xl border-2 border-[#DAE6FC] bg-[#F8FAFC] p-4">
+            <div className="flex items-center gap-2">
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#2563EB] text-xs font-extrabold text-white">
+                1
+              </span>
+              <h3 className="text-sm font-extrabold text-[#0F172A]">
+                Tentukan Target Khatam dalam 1 Bulan
+              </h3>
+            </div>
+            <div className="mt-3 grid grid-cols-3 gap-2">
               {[1, 2, 3].map((t) => (
                 <button
                   key={t}
                   type="button"
                   onClick={() => updateMemberKhatam(t)}
-                  className={`rounded-full px-4 py-1.5 text-xs font-extrabold ${
+                  className={`rounded-2xl border-2 py-2.5 text-center text-xs font-extrabold transition-colors sm:text-sm ${
                     activeMember.khatamTarget === t
-                      ? 'bg-[#2563EB] text-white'
-                      : 'border-2 border-[#F6DFB0] bg-white text-[#78350F]'
+                      ? 'border-[#2563EB] bg-[#2563EB] text-white'
+                      : 'border-[#DAE6FC] bg-white text-[#0F172A] hover:border-[#2563EB]'
                   }`}
                 >
                   Target {t}x Khatam
+                  <div className="text-[10px] opacity-85">
+                    {Math.ceil((604 * t) / daysInActiveMonth)} hal/hari
+                  </div>
                 </button>
               ))}
             </div>
-          </section>
+          </div>
 
-          {/* Tracking Mode Toggle: Per 1 Halaman vs 5 Waktu Shalat */}
-          <section className="clay-card p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display text-lg font-bold text-[#0F172A]">
-                Pilih Cara Centang Bacaan
-              </h2>
-              <div className="inline-flex rounded-full border-2 border-[#DAE6FC] bg-[#F0F6FF] p-1">
+          {/* Langkah 2: Pilih Bulan Hijriyah atau Masehi */}
+          <div className="rounded-2xl border-2 border-[#DAE6FC] bg-[#F8FAFC] p-4">
+            <div className="flex items-center gap-2">
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#2563EB] text-xs font-extrabold text-white">
+                2
+              </span>
+              <h3 className="text-sm font-extrabold text-[#0F172A]">
+                Pilih Bulan (Hijriyah atau Masehi)
+              </h3>
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <div
+                className="inline-flex rounded-full border-2 border-[#DAE6FC] bg-white p-1"
+                role="group"
+                aria-label="Pilih sistem kalender"
+              >
                 <button
                   type="button"
-                  onClick={() => setTrackingMode('per_halaman')}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-extrabold transition-colors ${
-                    trackingMode === 'per_halaman'
+                  onClick={() =>
+                    setCalendarMonth(
+                      'hijri',
+                      calendarSystem === 'hijri' ? selectedMonth : 9,
+                      DEFAULT_HIJRI_YEAR
+                    )
+                  }
+                  aria-pressed={calendarSystem === 'hijri'}
+                  className={`rounded-full px-3 py-1 text-xs font-extrabold transition-colors ${
+                    calendarSystem === 'hijri'
                       ? 'bg-[#2563EB] text-white'
                       : 'text-[#475569]'
                   }`}
                 >
-                  Centang Per 1 Halaman
+                  Hijriyah
                 </button>
                 <button
                   type="button"
-                  onClick={() => setTrackingMode('lima_waktu')}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-extrabold transition-colors ${
-                    trackingMode === 'lima_waktu'
+                  onClick={() =>
+                    setCalendarMonth(
+                      'masehi',
+                      calendarSystem === 'masehi'
+                        ? selectedMonth
+                        : new Date().getMonth() + 1,
+                      DEFAULT_MASEHI_YEAR
+                    )
+                  }
+                  aria-pressed={calendarSystem === 'masehi'}
+                  className={`rounded-full px-3 py-1 text-xs font-extrabold transition-colors ${
+                    calendarSystem === 'masehi'
                       ? 'bg-[#2563EB] text-white'
                       : 'text-[#475569]'
                   }`}
                 >
-                  Centang 5 Waktu Shalat
+                  Masehi
+                </button>
+              </div>
+
+              <label htmlFor="khatam-month-select" className="sr-only">
+                Pilih bulan
+              </label>
+              <select
+                id="khatam-month-select"
+                value={selectedMonth}
+                onChange={(e) =>
+                  setCalendarMonth(
+                    calendarSystem,
+                    Number(e.target.value),
+                    selectedYear
+                  )
+                }
+                className="rounded-xl border-2 border-[#DAE6FC] bg-white px-3 py-1.5 text-xs font-extrabold text-[#0F172A] outline-none focus:border-[#2563EB]"
+              >
+                {monthOptions.map((m) => (
+                  <option key={m.index} value={m.index}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+
+              <div className="inline-flex items-center gap-1 rounded-xl border-2 border-[#DAE6FC] bg-white px-1.5 py-1">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCalendarMonth(
+                      calendarSystem,
+                      selectedMonth,
+                      selectedYear - 1
+                    )
+                  }
+                  aria-label="Tahun sebelumnya"
+                  className="rounded-lg p-1 text-[#475569] hover:bg-[#F0F6FF]"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                </button>
+                <span className="min-w-[54px] text-center text-xs font-extrabold text-[#0F172A]">
+                  {selectedYear}
+                  {calendarSystem === 'hijri' ? ' H' : ''}
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCalendarMonth(
+                      calendarSystem,
+                      selectedMonth,
+                      selectedYear + 1
+                    )
+                  }
+                  aria-label="Tahun berikutnya"
+                  className="rounded-lg p-1 text-[#475569] hover:bg-[#F0F6FF]"
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* LANGKAH 3: PROGRES & CENTANG BACAAN */}
+      <section className="clay-card-warm p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="font-display text-2xl font-extrabold text-[#0F172A]">
+              {completedPages.length} / 604 Halaman Selesai
+            </div>
+            <p className="text-xs font-bold text-[#78350F]">
+              Setara {completedJuz} Juz • Target {effectiveTargetTimes}x khatam (
+              {khatamPlan.pagesPerDay} hal/hari • {khatamPlan.pagesPerPrayer} hal/shalat)
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-xs font-extrabold text-[#B45309]">
+              <Flame className="h-3.5 w-3.5 text-[#F59E0B]" />
+              Streak {streak} hr
+            </span>
+            <span className="rounded-full bg-[#2563EB] px-3 py-1 text-xs font-extrabold text-white">
+              {overallPagePct}%
+            </span>
+          </div>
+        </div>
+
+        <div className="mt-3 h-3.5 w-full overflow-hidden rounded-full bg-white">
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-[#2563EB] to-[#22C55E] transition-all"
+            style={{ width: `${overallPagePct}%` }}
+          />
+        </div>
+      </section>
+
+      {/* Tracking Mode Toggle: Per 1 Halaman vs 5 Waktu Shalat */}
+      <section className="clay-card p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#22C55E] text-xs font-extrabold text-white">
+              3
+            </span>
+            <h2 className="font-display text-lg font-bold text-[#0F172A]">
+              Centang Bacaan Harian
+            </h2>
+          </div>
+          <div className="inline-flex rounded-full border-2 border-[#DAE6FC] bg-[#F0F6FF] p-1">
+            <button
+              type="button"
+              onClick={() => setTrackingMode('per_halaman')}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-extrabold transition-colors ${
+                trackingMode === 'per_halaman'
+                  ? 'bg-[#2563EB] text-white'
+                  : 'text-[#475569]'
+              }`}
+            >
+              Centang Per 1 Halaman
+            </button>
+            <button
+              type="button"
+              onClick={() => setTrackingMode('lima_waktu')}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-extrabold transition-colors ${
+                trackingMode === 'lima_waktu'
+                  ? 'bg-[#2563EB] text-white'
+                  : 'text-[#475569]'
+              }`}
+            >
+              Centang 5 Waktu Shalat
+            </button>
+          </div>
+        </div>
+
+        {trackingMode === 'per_halaman' ? (
+          <div className="mt-4 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border-2 border-[#93C5FD] bg-[#DBEAFE]/45 p-4">
+              <div>
+                <div className="text-xs font-extrabold text-[#1842B4]">
+                  HALAMAN BERIKUTNYA UNTUK DIBACA
+                </div>
+                <div className="font-display text-xl font-extrabold text-[#0F172A]">
+                  Halaman {nextUnreadPage} (Juz {getJuzForPage(nextUnreadPage)})
+                </div>
+                {justCheckedPage && (
+                  <p className="mt-0.5 inline-flex items-center gap-1 text-xs font-extrabold text-[#137336]">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Alhamdulillah! Halaman {justCheckedPage} sudah dicentang selesai.
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleCompleteOnePage}
+                  className="clay-btn-cta inline-flex items-center gap-2 px-5 py-3 text-sm"
+                >
+                  <Check className="h-4 w-4" />
+                  Selesai Baca 1 Halaman (Hal. {nextUnreadPage})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenMushafPage(nextUnreadPage)}
+                  className="clay-btn-primary inline-flex items-center gap-2 px-4 py-3 text-sm"
+                >
+                  <BookOpen className="h-4 w-4" />
+                  Baca di Mushaf
                 </button>
               </div>
             </div>
 
-            {trackingMode === 'per_halaman' ? (
-              <div className="mt-4 space-y-4">
-                {/* 1-Tap Selesai Baca 1 Halaman CTA */}
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border-2 border-[#93C5FD] bg-[#DBEAFE]/45 p-4">
-                  <div>
-                    <div className="text-xs font-extrabold text-[#1842B4]">
-                      HALAMAN BERIKUTNYA UNTUK DIBACA
-                    </div>
-                    <div className="font-display text-xl font-extrabold text-[#0F172A]">
-                      Halaman {nextUnreadPage} (Juz {getJuzForPage(nextUnreadPage)})
-                    </div>
-                    {justCheckedPage && (
-                      <p className="mt-0.5 inline-flex items-center gap-1 text-xs font-extrabold text-[#137336]">
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        Alhamdulillah! Halaman {justCheckedPage} sudah dicentang selesai.
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={handleCompleteOnePage}
-                      className="clay-btn-cta inline-flex items-center gap-2 px-5 py-3 text-sm"
-                    >
-                      <Check className="h-4 w-4" />
-                      Selesai Baca 1 Halaman (Hal. {nextUnreadPage})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onOpenMushafPage(nextUnreadPage)}
-                      className="clay-btn-primary inline-flex items-center gap-2 px-4 py-3 text-sm"
-                    >
-                      <BookOpen className="h-4 w-4" />
-                      Baca di Mushaf
-                    </button>
-                  </div>
-                </div>
-
-                {/* Juz Picker + Interactive 20-Page Checklist Grid */}
-                <div>
-                  <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                    <label
-                      htmlFor="khatam-juz-picker"
-                      className="text-xs font-extrabold text-[#0F172A]"
-                    >
-                      Pilih Juz untuk Centang Halaman (Mushaf Madinah 604 Hal):
-                    </label>
-                    <select
-                      id="khatam-juz-picker"
-                      value={selectedJuz}
-                      onChange={(e) => setSelectedJuz(Number(e.target.value))}
-                      className="rounded-xl border-2 border-[#DAE6FC] bg-[#F0F6FF] px-3 py-1.5 text-xs font-extrabold text-[#0F172A] outline-none focus:border-[#2563EB]"
-                    >
-                      {Array.from({ length: 30 }, (_, i) => i + 1).map((j) => {
-                        const r = getPageRangeForJuz(j);
-                        return (
-                          <option key={j} value={j}>
-                            Juz {j} (Hal. {r.start}–{r.end})
-                          </option>
-                        );
-                      })}
-                    </select>
-                  </div>
-
-                  <div className="grid grid-cols-5 gap-2 sm:grid-cols-10">
-                    {pagesInSelectedJuz.map((pageNum) => {
-                      const done = completedSet.has(pageNum);
-                      return (
-                        <button
-                          key={pageNum}
-                          type="button"
-                          onClick={() => toggleCompletedPage(pageNum)}
-                          aria-pressed={done}
-                          aria-label={`Centang halaman ${pageNum}`}
-                          className={`flex flex-col items-center justify-center rounded-2xl border-2 py-2.5 text-xs font-extrabold transition-all ${
-                            done
-                              ? 'border-[#22C55E] bg-[#DCFCE7] text-[#137336]'
-                              : 'border-[#DAE6FC] bg-[#F0F6FF] text-[#334155] hover:border-[#2563EB]'
-                          }`}
-                        >
-                          <span>{pageNum}</span>
-                          <span className="mt-0.5 text-[10px]">
-                            {done ? '✓' : 'Hal'}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="mt-4 space-y-3">
-                <p className="text-xs font-semibold text-[#475569]">
-                  Centang tiap selesai shalat fardhu hari ke-{state.ramadanDay} (
-                  {khatamPlan.pagesPerPrayer} halaman per shalat ={' '}
-                  {khatamPlan.pagesPerDay} halaman/hari):
-                </p>
-                <div className="grid grid-cols-5 gap-2.5">
-                  {PRAYER_SLOTS.map((slot) => {
-                    const checked = Boolean(todayEntry?.khatamPrayers[slot.id]);
+            <div>
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                <label
+                  htmlFor="khatam-juz-picker"
+                  className="text-xs font-extrabold text-[#0F172A]"
+                >
+                  Pilih Juz untuk Centang Halaman (Mushaf 604 Hal):
+                </label>
+                <select
+                  id="khatam-juz-picker"
+                  value={selectedJuz}
+                  onChange={(e) => setSelectedJuz(Number(e.target.value))}
+                  className="rounded-xl border-2 border-[#DAE6FC] bg-[#F0F6FF] px-3 py-1.5 text-xs font-extrabold text-[#0F172A] outline-none focus:border-[#2563EB]"
+                >
+                  {Array.from({ length: 30 }, (_, i) => i + 1).map((j) => {
+                    const r = getPageRangeForJuz(j);
                     return (
-                      <button
-                        key={slot.id}
-                        type="button"
-                        onClick={() =>
-                          toggleKhatamPrayer(state.ramadanDay, slot.id)
-                        }
-                        aria-pressed={checked}
-                        className={`flex flex-col items-center justify-center rounded-2xl border-2 px-2 py-3 text-center transition-colors ${
-                          checked
-                            ? 'border-[#22C55E] bg-[#DCFCE7] text-[#137336]'
-                            : 'border-[#DAE6FC] bg-[#F0F6FF] text-[#475569] hover:border-[#2563EB]'
-                        }`}
-                      >
-                        <span
-                          className={`mb-1.5 flex h-7 w-7 items-center justify-center rounded-full ${
-                            checked
-                              ? 'bg-[#22C55E] text-white'
-                              : 'border-2 border-[#C7DAFA] bg-white'
-                          }`}
-                        >
-                          {checked && <Check className="h-4 w-4" />}
-                        </span>
-                        <span className="text-xs font-extrabold">{slot.label}</span>
-                        <span className="text-[11px] font-bold opacity-80">
-                          {khatamPlan.pagesPerPrayer} hal
-                        </span>
-                      </button>
+                      <option key={j} value={j}>
+                        Juz {j} (Hal. {r.start}–{r.end})
+                      </option>
                     );
                   })}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-5 gap-2 sm:grid-cols-10">
+                {pagesInSelectedJuz.map((pageNum) => {
+                  const done = completedSet.has(pageNum);
+                  return (
+                    <button
+                      key={pageNum}
+                      type="button"
+                      onClick={() => toggleCompletedPage(pageNum)}
+                      aria-pressed={done}
+                      aria-label={`Centang halaman ${pageNum}`}
+                      className={`flex flex-col items-center justify-center rounded-2xl border-2 py-2.5 text-xs font-extrabold transition-all ${
+                        done
+                          ? 'border-[#22C55E] bg-[#DCFCE7] text-[#137336]'
+                          : 'border-[#DAE6FC] bg-[#F0F6FF] text-[#334155] hover:border-[#2563EB]'
+                      }`}
+                    >
+                      <span>{pageNum}</span>
+                      <span className="mt-0.5 text-[10px]">
+                        {done ? '✓' : 'Hal'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="mt-4 space-y-3">
+            <p className="text-xs font-semibold text-[#475569]">
+              Centang tiap selesai shalat fardhu hari ke-{state.ramadanDay} (
+              {khatamPlan.pagesPerPrayer} halaman per shalat ={' '}
+              {khatamPlan.pagesPerDay} halaman/hari):
+            </p>
+            <div className="grid grid-cols-5 gap-2.5">
+              {PRAYER_SLOTS.map((slot) => {
+                const checked = Boolean(todayEntry?.khatamPrayers[slot.id]);
+                return (
+                  <button
+                    key={slot.id}
+                    type="button"
+                    onClick={() =>
+                      toggleKhatamPrayer(state.ramadanDay, slot.id)
+                    }
+                    aria-pressed={checked}
+                    className={`flex flex-col items-center justify-center rounded-2xl border-2 px-2 py-3 text-center transition-colors ${
+                      checked
+                        ? 'border-[#22C55E] bg-[#DCFCE7] text-[#137336]'
+                        : 'border-[#DAE6FC] bg-[#F0F6FF] text-[#475569] hover:border-[#2563EB]'
+                    }`}
+                  >
+                    <span
+                      className={`mb-1.5 flex h-7 w-7 items-center justify-center rounded-full ${
+                        checked
+                          ? 'bg-[#22C55E] text-white'
+                          : 'border-2 border-[#C7DAFA] bg-white'
+                      }`}
+                    >
+                      {checked && <Check className="h-4 w-4" />}
+                    </span>
+                    <span className="text-xs font-extrabold">{slot.label}</span>
+                    <span className="text-[11px] font-bold opacity-80">
+                      {khatamPlan.pagesPerPrayer} hal
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* RAPOR KHUSUS KHATAM AL-QUR'AN */}
+      <section data-testid="rapor-khatam-card" className="clay-card p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[11px] font-extrabold text-[#137336]">
+              <FileBarChart2 className="h-3.5 w-3.5" />
+              RAPOR KHUSUS KHATAM AL-QUR'AN
+            </span>
+            <h2 className="mt-1 font-display text-xl font-bold text-[#0F172A]">
+              Rapor Khatam {raporKhatam.memberName} — {raporKhatam.statusLabel}
+            </h2>
+            <p className="text-xs font-semibold text-[#475569]">
+              <Calendar className="mr-1 inline h-3.5 w-3.5 text-[#2563EB]" />
+              {raporKhatam.modeLabel} • {raporKhatam.periodLabel}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href={buildWhatsAppKhatamRaporUrl(raporKhatam)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#25D366] px-4 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-[#1ebe5b]"
+            >
+              <Share2 className="h-3.5 w-3.5" />
+              Bagikan WhatsApp
+            </a>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#2563EB] bg-white px-4 py-2 text-xs font-extrabold text-[#2563EB] hover:bg-[#DBEAFE]"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              Cetak / PDF
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowRapor((v) => !v)}
+              className="rounded-full border-2 border-[#DAE6FC] px-3 py-2 text-xs font-bold text-[#475569]"
+            >
+              {showRapor ? 'Ringkas' : 'Detail'}
+            </button>
+          </div>
+        </div>
+
+        {showRapor && (
+          <>
+            <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              <div className="rounded-2xl bg-[#DBEAFE] p-3 text-center">
+                <div className="font-display text-xl font-extrabold text-[#1842B4]">
+                  {raporKhatam.completedPagesCount} / {raporKhatam.totalTargetPages}
+                </div>
+                <div className="text-[11px] font-bold text-[#1E3A8A]">
+                  Halaman Dibaca
                 </div>
               </div>
-            )}
-          </section>
-        </div>
-      )}
+              <div className="rounded-2xl bg-[#DCFCE7] p-3 text-center">
+                <div className="font-display text-xl font-extrabold text-[#137336]">
+                  {raporKhatam.completedJuz} / {30 * raporKhatam.targetTimes} Juz
+                </div>
+                <div className="text-[11px] font-bold text-[#14532D]">
+                  Progres ({raporKhatam.percentComplete}%)
+                </div>
+              </div>
+              <div className="rounded-2xl bg-[#FEF4C7] p-3 text-center">
+                <div className="font-display text-xl font-extrabold text-[#B45309]">
+                  {raporKhatam.remainingPages} hal
+                </div>
+                <div className="text-[11px] font-bold text-[#78350F]">
+                  Sisa Menuju Khatam
+                </div>
+              </div>
+              <div className="rounded-2xl bg-[#FCE7F3] p-3 text-center">
+                <div className="font-display text-xl font-extrabold text-[#B81F64]">
+                  {raporKhatam.pagesPerDayRequired} hal/hr
+                </div>
+                <div className="text-[11px] font-bold text-[#831843]">
+                  Kebutuhan ({raporKhatam.pagesPerPrayerRequired}/shalat)
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-3.5 rounded-2xl border-2 border-[#F6DFB0] bg-[#FFF7E6] p-3.5 text-xs font-semibold leading-relaxed text-[#78350F]">
+              <strong>Evaluasi Khatam:</strong> {raporKhatam.guidance}
+            </div>
+          </>
+        )}
+      </section>
     </div>
   );
 };

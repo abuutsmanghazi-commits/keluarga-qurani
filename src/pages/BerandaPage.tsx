@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Award,
+  BookHeart,
   BookOpen,
-  Calendar,
   Check,
   Flame,
   Gamepad2,
@@ -13,6 +14,7 @@ import {
   Sun,
   Sunrise,
   Sunset,
+  Target,
   Users,
   WifiOff,
 } from 'lucide-react';
@@ -21,11 +23,7 @@ import {
   INDONESIA_CITIES,
   getFallbackTimingsForCity,
 } from '../data/indonesia-cities';
-import {
-  DEFAULT_HIJRI_YEAR,
-  DEFAULT_MASEHI_YEAR,
-  getMonthsForSystem,
-} from '../lib/calendar-months';
+import { computeDateRange } from '../lib/calendar-months';
 import {
   fetchPrayerTimings,
   getSalaamPrayerPhase,
@@ -38,6 +36,7 @@ import {
   getCurrentJuzForMember,
 } from '../lib/ramadan-math';
 import { getUnlockedStickers } from '../lib/rewards';
+import { createDefaultDailyKhatamConfig } from '../lib/storage';
 import type {
   GameLaunchPreset,
   NavTab,
@@ -110,6 +109,7 @@ const SKY_THEMES: Record<
 function formatIndonesianDate(date: Date): string {
   try {
     return new Intl.DateTimeFormat('id-ID', {
+      weekday: 'long',
       day: 'numeric',
       month: 'long',
       year: 'numeric',
@@ -127,16 +127,10 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({ onNavigate }) => {
   const {
     state,
     activeMember,
-    calendarSystem,
-    selectedMonth,
-    selectedYear,
     activeMonthKey,
     activeMonthLabel,
     daysInActiveMonth,
-    isRamadanActive,
-    setCalendarMonth,
     setCity,
-    setRamadanDay,
     toggleKhatamPrayer,
   } = useApp();
 
@@ -174,18 +168,47 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({ onNavigate }) => {
   const activeSkyPhase = previewPhase ?? salaamState.phase;
   const sky = SKY_THEMES[activeSkyPhase];
 
-  const khatamPlan = useMemo(
+  const khatamMode = activeMember.khatamMode ?? 'bulanan';
+  const dailyCfg =
+    activeMember.dailyKhatamConfig ?? createDefaultDailyKhatamConfig();
+
+  const dailyRange = useMemo(
     () =>
-      calculateKhatamPlan(
-        activeMember.khatamTarget,
-        activeMember.customPagesPerDay,
-        daysInActiveMonth
+      computeDateRange(
+        dailyCfg.calendarSystem,
+        dailyCfg.startYear,
+        dailyCfg.startMonth,
+        dailyCfg.startDay,
+        dailyCfg.totalDays
       ),
-    [activeMember.khatamTarget, activeMember.customPagesPerDay, daysInActiveMonth]
+    [dailyCfg]
   );
 
-  const monthOptions = getMonthsForSystem(calendarSystem);
+  const khatamPlan = useMemo(
+    () =>
+      khatamMode === 'harian'
+        ? calculateKhatamPlan(
+            dailyCfg.targetTimes,
+            undefined,
+            dailyCfg.totalDays
+          )
+        : calculateKhatamPlan(
+            activeMember.khatamTarget,
+            activeMember.customPagesPerDay,
+            daysInActiveMonth
+          ),
+    [
+      khatamMode,
+      dailyCfg.targetTimes,
+      dailyCfg.totalDays,
+      activeMember.khatamTarget,
+      activeMember.customPagesPerDay,
+      daysInActiveMonth,
+    ]
+  );
+
   const todayEntry = activeMember.mutabaahByDay[state.ramadanDay];
+  const completedPagesCount = (activeMember.completedPages ?? []).length;
   const completedJuz = getCompletedJuzCount(activeMember);
   const currentJuz = getCurrentJuzForMember(activeMember, state.ramadanDay);
   const streak = calculateMemberStreak(
@@ -214,12 +237,12 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({ onNavigate }) => {
     [activeMember]
   );
 
-  const isLastTenNights = isRamadanActive && state.ramadanDay >= 21;
   const pagesToday = todayEntry?.pagesRead ?? 0;
-  const targetTotalJuz = Math.max(30, activeMember.khatamTarget * 30);
+  const targetTotalPages =
+    604 * (khatamMode === 'harian' ? dailyCfg.targetTimes : activeMember.khatamTarget);
   const khatamProgressPct = Math.min(
     100,
-    Math.round((completedJuz / targetTotalJuz) * 100)
+    Math.round((completedPagesCount / targetTotalPages) * 100)
   );
 
   const scheduleRows = [
@@ -234,25 +257,27 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({ onNavigate }) => {
 
   const renderPhaseIcon = () => {
     const cls = 'h-7 w-7';
-    if (activeSkyPhase === 'subuh') return <Sunrise className={cls} style={{ color: sky.iconColor }} />;
-    if (activeSkyPhase === 'dzuhur') return <Sun className={cls} style={{ color: sky.iconColor }} />;
-    if (activeSkyPhase === 'ashar') return <Sunset className={cls} style={{ color: sky.iconColor }} />;
+    if (activeSkyPhase === 'subuh')
+      return <Sunrise className={cls} style={{ color: sky.iconColor }} />;
+    if (activeSkyPhase === 'dzuhur')
+      return <Sun className={cls} style={{ color: sky.iconColor }} />;
+    if (activeSkyPhase === 'ashar')
+      return <Sunset className={cls} style={{ color: sky.iconColor }} />;
     return <Moon className={cls} style={{ color: sky.iconColor }} />;
   };
 
   return (
     <div className="space-y-6">
-      {/* S-SALAAM INSPIRED 5-PHASE DYNAMIC SKY PRAYER HERO */}
+      {/* 1. WAKTU SHOLAT + 2. LOKASI WAKTU SHOLAT + 3. JADWAL SHOLAT */}
       <section
         aria-label="Jadwal Waktu Sholat"
         className="overflow-hidden rounded-[32px] border-[3px] border-[#DAE6FC] bg-white shadow-[0_10px_0_#C7DAFA,0_24px_40px_rgba(37,99,235,0.14)]"
       >
-        {/* Atmospheric Sky Canvas */}
+        {/* 1. Waktu Sholat (5-Phase Dynamic Sky Hero) */}
         <div
           className="relative overflow-hidden px-5 pb-16 pt-5 text-white transition-all duration-500 sm:px-7 sm:pb-20 sm:pt-6"
           style={{ background: sky.gradient }}
         >
-          {/* Twinkling stars for Subuh, Maghrib, Isya */}
           {sky.showStars && (
             <svg
               aria-hidden="true"
@@ -271,7 +296,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({ onNavigate }) => {
             </svg>
           )}
 
-          {/* Celestial Sun / Moon */}
           <div className="pointer-events-none absolute right-8 top-10 sm:right-16">
             {sky.celestial === 'sun_high' && (
               <div className="relative flex h-24 w-24 items-center justify-center">
@@ -293,7 +317,10 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({ onNavigate }) => {
               </div>
             )}
             {sky.celestial === 'moon' && (
-              <svg viewBox="0 0 64 64" className="h-16 w-16 drop-shadow-[0_0_16px_rgba(255,255,255,0.65)]">
+              <svg
+                viewBox="0 0 64 64"
+                className="h-16 w-16 drop-shadow-[0_0_16px_rgba(255,255,255,0.65)]"
+              >
                 <path
                   d="M38 10C26 12 18 22 18 34C18 46 28 56 40 56C45 56 50 54 54 51C49 58 41 62 32 62C17 62 5 50 5 35C5 21 15 10 29 8C32 8 35 9 38 10Z"
                   fill="#F8FAFC"
@@ -302,7 +329,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({ onNavigate }) => {
             )}
           </div>
 
-          {/* Layered atmospheric clouds */}
           <svg
             aria-hidden="true"
             viewBox="0 0 800 120"
@@ -319,19 +345,15 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({ onNavigate }) => {
             />
           </svg>
 
-          {/* Istiqlal-inspired Mosque Horizon Silhouette */}
           <svg
             aria-hidden="true"
             viewBox="0 0 800 96"
             preserveAspectRatio="none"
             className="pointer-events-none absolute inset-x-0 bottom-0 h-16 w-full sm:h-20"
           >
-            {/* Horizon ground */}
             <rect x="0" y="76" width="800" height="24" fill="rgba(15, 23, 42, 0.32)" />
-            {/* Main modern Istiqlal dome */}
             <path d="M270 76 C270 28, 390 28, 390 76 Z" fill="rgba(255, 255, 255, 0.90)" />
             <rect x="328" y="18" width="4" height="16" fill="rgba(255, 255, 255, 0.95)" />
-            {/* Main building colonnade */}
             <rect x="210" y="58" width="240" height="22" fill="rgba(241, 245, 249, 0.92)" />
             <rect x="225" y="62" width="12" height="14" rx="2" fill="rgba(15, 23, 42, 0.38)" />
             <rect x="247" y="62" width="12" height="14" rx="2" fill="rgba(15, 23, 42, 0.38)" />
@@ -339,19 +361,16 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({ onNavigate }) => {
             <rect x="379" y="62" width="12" height="14" rx="2" fill="rgba(15, 23, 42, 0.38)" />
             <rect x="401" y="62" width="12" height="14" rx="2" fill="rgba(15, 23, 42, 0.38)" />
             <rect x="423" y="62" width="12" height="14" rx="2" fill="rgba(15, 23, 42, 0.38)" />
-            {/* Tall slender minaret on right */}
             <rect x="498" y="12" width="14" height="68" fill="rgba(255, 255, 255, 0.92)" />
             <path d="M496 14 L505 2 L514 14 Z" fill="rgba(253, 230, 138, 0.95)" />
-            {/* Secondary side pavilion */}
             <path d="M120 78 C120 50, 185 50, 185 78 Z" fill="rgba(255, 255, 255, 0.72)" />
             <rect x="540" y="64" width="120" height="16" fill="rgba(255, 255, 255, 0.65)" />
           </svg>
 
-          {/* Top Bar inside Salaam Sky: Brand & 5-Phase Sky Switcher */}
           <div className="relative flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-bold backdrop-blur-xs">
               <Sparkles className="h-3.5 w-3.5 text-[#FDE68A]" />
-              Waktu Sholat • Dari Cahaya Subuh hingga Senja Malam
+              Waktu Sholat • {formatIndonesianDate(now)}
             </span>
 
             <div
@@ -383,7 +402,6 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({ onNavigate }) => {
             </div>
           </div>
 
-          {/* Primary Salaam Prayer Status & Spaced Countdown */}
           <div className="relative mt-5 max-w-md">
             <div className="flex items-center gap-2.5">
               {renderPhaseIcon()}
@@ -412,135 +430,36 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({ onNavigate }) => {
           </div>
         </div>
 
-        {/* S-Salaam Overlapping Crisp White Bottom Sheet */}
+        {/* 2. Lokasi Waktu Sholat + 3. Jadwal Sholat */}
         <div className="relative -mt-4 rounded-t-[28px] bg-[#F8FAFC] px-4 pb-5 pt-3 sm:px-6">
-          {/* Centered Pill Handle */}
           <div className="mx-auto mb-3.5 h-1.5 w-12 rounded-full bg-[#CBD5E1]" />
 
-          {/* Location & Dual Date Pills (Signature Salaam Cards) */}
-          <div className="grid gap-2.5 sm:grid-cols-2">
-            <div className="flex items-center gap-2.5 rounded-2xl border border-[#E2E8F0] bg-white px-4 py-3 shadow-xs">
-              <MapPin className="h-5 w-5 shrink-0 text-[#18977D]" />
-              <div className="flex-1">
-                <label
-                  htmlFor="city-selector"
-                  className="block text-[11px] font-bold text-[#64748B]"
-                >
-                  Lokasi Waktu Sholat (KEMENAG RI)
-                </label>
-                <select
-                  id="city-selector"
-                  value={state.city}
-                  onChange={(e) => setCity(e.target.value)}
-                  className="w-full bg-transparent text-sm font-extrabold text-[#0F172A] outline-none"
-                >
-                  {INDONESIA_CITIES.map((city) => (
-                    <option key={city} value={city}>
-                      {city}, Indonesia
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2.5 rounded-2xl border border-[#E2E8F0] bg-white px-4 py-3 shadow-xs">
-              <Calendar className="h-5 w-5 shrink-0 text-[#18977D]" />
-              <div className="flex-1">
-                <div className="mb-1 flex flex-wrap items-center justify-between gap-1">
-                  <span className="text-[11px] font-bold text-[#64748B]">
-                    Bulan Target Khatam ({formatIndonesianDate(now)})
-                  </span>
-                  <div className="inline-flex rounded-full bg-[#F0F6FF] p-0.5 text-[10px] font-extrabold">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setCalendarMonth(
-                          'hijri',
-                          calendarSystem === 'hijri' ? selectedMonth : 9,
-                          DEFAULT_HIJRI_YEAR
-                        )
-                      }
-                      className={`rounded-full px-2 py-0.5 ${
-                        calendarSystem === 'hijri'
-                          ? 'bg-[#2563EB] text-white'
-                          : 'text-[#475569]'
-                      }`}
-                    >
-                      Hijriyah
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setCalendarMonth(
-                          'masehi',
-                          calendarSystem === 'masehi'
-                            ? selectedMonth
-                            : new Date().getMonth() + 1,
-                          DEFAULT_MASEHI_YEAR
-                        )
-                      }
-                      className={`rounded-full px-2 py-0.5 ${
-                        calendarSystem === 'masehi'
-                          ? 'bg-[#2563EB] text-white'
-                          : 'text-[#475569]'
-                      }`}
-                    >
-                      Masehi
-                    </button>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <label htmlFor="beranda-ramadan-day" className="sr-only">
-                    Pilih hari bulan aktif
-                  </label>
-                  <select
-                    id="beranda-ramadan-day"
-                    value={Math.min(state.ramadanDay, daysInActiveMonth)}
-                    onChange={(e) => setRamadanDay(Number(e.target.value))}
-                    className="bg-transparent text-sm font-extrabold text-[#0F172A] outline-none"
-                  >
-                    {Array.from({ length: daysInActiveMonth }, (_, i) => i + 1).map(
-                      (d) => (
-                        <option key={d} value={d}>
-                          Hari {d}
-                        </option>
-                      )
-                    )}
-                  </select>
-                  <label htmlFor="beranda-month-select" className="sr-only">
-                    Pilih bulan
-                  </label>
-                  <select
-                    id="beranda-month-select"
-                    value={selectedMonth}
-                    onChange={(e) =>
-                      setCalendarMonth(
-                        calendarSystem,
-                        Number(e.target.value),
-                        selectedYear
-                      )
-                    }
-                    className="bg-transparent text-sm font-extrabold text-[#1842B4] outline-none"
-                  >
-                    {monthOptions.map((m) => (
-                      <option key={m.index} value={m.index}>
-                        {m.name} {selectedYear}
-                        {calendarSystem === 'hijri' ? ' H' : ''}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                {isLastTenNights && (
-                  <span className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-[#FEF4C7] px-2 py-0.5 text-[11px] font-extrabold text-[#B45309]">
-                    <Sparkles className="h-3 w-3" />
-                    10 Malam Terakhir
-                  </span>
-                )}
-              </div>
+          {/* 2. Lokasi Waktu Sholat */}
+          <div className="flex items-center gap-2.5 rounded-2xl border border-[#E2E8F0] bg-white px-4 py-3 shadow-xs">
+            <MapPin className="h-5 w-5 shrink-0 text-[#18977D]" />
+            <div className="flex-1">
+              <label
+                htmlFor="city-selector"
+                className="block text-[11px] font-bold text-[#64748B]"
+              >
+                Lokasi Waktu Sholat (KEMENAG RI)
+              </label>
+              <select
+                id="city-selector"
+                value={state.city}
+                onChange={(e) => setCity(e.target.value)}
+                className="w-full bg-transparent text-sm font-extrabold text-[#0F172A] outline-none"
+              >
+                {INDONESIA_CITIES.map((city) => (
+                  <option key={city} value={city}>
+                    {city}, Indonesia
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 
-          {/* 7-Time Prayer Strip (Imsak, Subuh, Syuruq, Dzuhur, Ashar, Maghrib, Isya) */}
+          {/* 3. Jadwal Sholat (7 Waktu) */}
           <div className="mt-3.5 grid grid-cols-4 gap-2 sm:grid-cols-7">
             {scheduleRows.map((row) => {
               const isNext =
@@ -571,201 +490,318 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({ onNavigate }) => {
         </div>
       </section>
 
-      {/* QUICK PLAYFUL KID ACTIONS */}
-      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <button
-          type="button"
-          onClick={() => onNavigate('khatam')}
-          className="clay-btn-cta flex items-center justify-center gap-2 px-4 py-3.5 text-sm sm:text-base"
-        >
-          <Check className="h-5 w-5" />
-          Target Khatam (Per Halaman)
-        </button>
+      {/* 4. MENU UTAMA (1-6 + Ramadhan Q) */}
+      <section aria-label="Menu utama aplikasi" className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="font-display text-xl font-extrabold text-[#0F172A]">
+            Menu Utama
+          </h2>
+          <button
+            type="button"
+            onClick={() => onNavigate('ramadhan')}
+            className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#F59E0B] bg-[#FEF4C7] px-3.5 py-1.5 text-xs font-extrabold text-[#B45309] shadow-xs transition-transform hover:bg-[#FDE68A] active:scale-95"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-[#F59E0B]" />
+            Ramadhan Q
+          </button>
+        </div>
 
-        <button
-          type="button"
-          onClick={() => onNavigate('mushaf')}
-          className="clay-btn-primary flex items-center justify-center gap-2 px-4 py-3.5 text-sm sm:text-base"
-        >
-          <BookOpen className="h-5 w-5" />
-          Baca Mushaf 30 Juz
-        </button>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {/* 1. Target Khatam Al-Qur'an */}
+          <button
+            type="button"
+            onClick={() => onNavigate('khatam')}
+            className="flex flex-col items-start gap-2 rounded-3xl border-[3px] border-[#F6DFB0] bg-gradient-to-br from-[#FFF7E6] to-[#FEF4C7] p-4 text-left shadow-[0_6px_0_#F6DFB0] transition-transform hover:-translate-y-0.5 active:translate-y-0.5"
+          >
+            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#FFA200] text-white shadow-xs">
+              <Target className="h-5 w-5" />
+            </span>
+            <div>
+              <div className="font-display text-base font-extrabold text-[#0F172A]">
+                Target Khatam Al-Qur'an
+              </div>
+              <p className="text-[11px] font-semibold text-[#78350F]">
+                Harian & Bulanan • Rapor Khatam
+              </p>
+            </div>
+          </button>
 
-        <button
-          type="button"
-          onClick={() =>
-            onNavigate('game', {
-              scopeType: currentJuz === 30 ? 'juz30' : 'juz',
-              juz: currentJuz,
-            })
-          }
-          className="flex items-center justify-center gap-2 rounded-full border-[3px] border-[#4ADE80] bg-[#DCFCE7] px-4 py-3.5 font-display text-sm font-bold text-[#137336] shadow-[0_5px_0_#86EFAC] transition-transform hover:bg-[#BBF7D0] active:translate-y-0.5 sm:text-base"
-        >
-          <Gamepad2 className="h-5 w-5" />
-          7 Game Juz {currentJuz}
-        </button>
+          {/* 2. Baca Mushaf */}
+          <button
+            type="button"
+            onClick={() => onNavigate('mushaf')}
+            className="flex flex-col items-start gap-2 rounded-3xl border-[3px] border-[#93C5FD] bg-gradient-to-br from-[#EFF6FF] to-[#DBEAFE] p-4 text-left shadow-[0_6px_0_#BFDBFE] transition-transform hover:-translate-y-0.5 active:translate-y-0.5"
+          >
+            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#2563EB] text-white shadow-xs">
+              <BookOpen className="h-5 w-5" />
+            </span>
+            <div>
+              <div className="font-display text-base font-extrabold text-[#0F172A]">
+                Baca Mushaf
+              </div>
+              <p className="text-[11px] font-semibold text-[#1842B4]">
+                Mushaf 30 Juz ala Quran.com
+              </p>
+            </div>
+          </button>
 
+          {/* 3. Hafalan Quran */}
+          <button
+            type="button"
+            onClick={() => onNavigate('hafalan')}
+            className="flex flex-col items-start gap-2 rounded-3xl border-[3px] border-[#C4B5FD] bg-gradient-to-br from-[#F5F3FF] to-[#EDE9FE] p-4 text-left shadow-[0_6px_0_#DDD6FE] transition-transform hover:-translate-y-0.5 active:translate-y-0.5"
+          >
+            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#7C3AED] text-white shadow-xs">
+              <Award className="h-5 w-5" />
+            </span>
+            <div>
+              <div className="font-display text-base font-extrabold text-[#0F172A]">
+                Hafalan Quran
+              </div>
+              <p className="text-[11px] font-semibold text-[#5B21B6]">
+                Catatan Murajaah & Kualitas Hafalan
+              </p>
+            </div>
+          </button>
+
+          {/* 4. Game Murojaah */}
+          <button
+            type="button"
+            onClick={() =>
+              onNavigate('game', {
+                scopeType: currentJuz === 30 ? 'juz30' : 'juz',
+                juz: currentJuz,
+              })
+            }
+            className="flex flex-col items-start gap-2 rounded-3xl border-[3px] border-[#86EFAC] bg-gradient-to-br from-[#F0FDF4] to-[#DCFCE7] p-4 text-left shadow-[0_6px_0_#BBF7D0] transition-transform hover:-translate-y-0.5 active:translate-y-0.5"
+          >
+            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#22C55E] text-white shadow-xs">
+              <Gamepad2 className="h-5 w-5" />
+            </span>
+            <div>
+              <div className="font-display text-base font-extrabold text-[#0F172A]">
+                Game Murojaah
+              </div>
+              <p className="text-[11px] font-semibold text-[#137336]">
+                7 Mode Seru • Solo & Bergiliran
+              </p>
+            </div>
+          </button>
+
+          {/* 5. Belajar Hijaiyah & Adab */}
+          <button
+            type="button"
+            onClick={() => onNavigate('belajar')}
+            className="flex flex-col items-start gap-2 rounded-3xl border-[3px] border-[#F9A8D4] bg-gradient-to-br from-[#FDF2F8] to-[#FCE7F3] p-4 text-left shadow-[0_6px_0_#FBCFE8] transition-transform hover:-translate-y-0.5 active:translate-y-0.5"
+          >
+            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#EC4899] text-white shadow-xs">
+              <GraduationCap className="h-5 w-5" />
+            </span>
+            <div>
+              <div className="font-display text-base font-extrabold text-[#0F172A]">
+                Belajar Hijaiyah & Adab
+              </div>
+              <p className="text-[11px] font-semibold text-[#B81F64]">
+                Makhraj, Sifat, Audio & Rekam Suara
+              </p>
+            </div>
+          </button>
+
+          {/* 6. Doa dan Dzikir */}
+          <button
+            type="button"
+            onClick={() => onNavigate('doa')}
+            className="flex flex-col items-start gap-2 rounded-3xl border-[3px] border-[#99F6E4] bg-gradient-to-br from-[#F0FDFA] to-[#CCFBF1] p-4 text-left shadow-[0_6px_0_#99F6E4] transition-transform hover:-translate-y-0.5 active:translate-y-0.5"
+          >
+            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#0D9488] text-white shadow-xs">
+              <BookHeart className="h-5 w-5" />
+            </span>
+            <div>
+              <div className="font-display text-base font-extrabold text-[#0F172A]">
+                Doa dan Dzikir
+              </div>
+              <p className="text-[11px] font-semibold text-[#115E59]">
+                Dzikir Pagi Petang, Shalat & Doa Harian
+              </p>
+            </div>
+          </button>
+        </div>
+
+        {/* Dedicated Ramadhan Q Shortcut Card */}
         <button
           type="button"
-          onClick={() => onNavigate('belajar')}
-          className="flex items-center justify-center gap-2 rounded-full border-[3px] border-[#F472B6] bg-[#FCE7F3] px-4 py-3.5 font-display text-sm font-bold text-[#B81F64] shadow-[0_5px_0_#F9A8D4] transition-transform hover:bg-[#FBCFE8] active:translate-y-0.5 sm:text-base"
+          onClick={() => onNavigate('ramadhan')}
+          className="flex w-full items-center justify-between gap-3 rounded-3xl border-[3px] border-[#F6DFB0] bg-gradient-to-r from-[#1E3A8A] via-[#2563EB] to-[#1D4ED8] px-5 py-3.5 text-left text-white shadow-[0_6px_0_#C7DAFA] transition-transform hover:-translate-y-0.5"
         >
-          <GraduationCap className="h-5 w-5" />
-          Hijaiyah & Makhraj
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#FDE68A] text-[#78350F]">
+              <Moon className="h-5 w-5 fill-[#F59E0B] text-[#B45309]" />
+            </span>
+            <div>
+              <div className="font-display text-base font-extrabold text-white">
+                Ramadhan Q
+              </div>
+              <p className="text-xs font-semibold text-[#DBEAFE]">
+                Target Khatam Ramadhan • Ceklist Ibadah • Kalender 30 Hari Ramadhan
+              </p>
+            </div>
+          </div>
+          <span className="shrink-0 rounded-full bg-white/20 px-3 py-1 text-xs font-extrabold">
+            Buka →
+          </span>
         </button>
       </section>
 
-      {/* TARGET KHATAM + KELUARGA HARI INI */}
-      <div className="grid gap-5 md:grid-cols-5">
-        <section className="clay-card p-5 md:col-span-3">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <span className="inline-block rounded-full bg-[#DBEAFE] px-2.5 py-0.5 text-[11px] font-extrabold text-[#1842B4]">
-                TARGET KHATAM
-              </span>
-              <h2 className="mt-1 font-display text-xl font-bold text-[#0F172A]">
-                Tilawah {activeMember.name} Hari ke-{state.ramadanDay}
-              </h2>
-              <p className="text-xs font-semibold text-[#475569]">
-                Target {activeMember.khatamTarget}x khatam ({khatamPlan.pagesPerDay}{' '}
-                hal/hari • {khatamPlan.pagesPerPrayer} hal tiap selesai shalat)
-              </p>
-            </div>
-            <div className="flex items-center gap-1 rounded-full bg-[#FEF4C7] px-3 py-1 text-xs font-extrabold text-[#B45309]">
-              <Flame className="h-3.5 w-3.5 text-[#F59E0B]" />
-              {streak} hari
-            </div>
+      {/* 5. WIDGET TARGET KHATAM */}
+      <section className="clay-card p-5">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <span className="inline-block rounded-full bg-[#DBEAFE] px-2.5 py-0.5 text-[11px] font-extrabold text-[#1842B4]">
+              TARGET KHATAM AL-QUR'AN
+            </span>
+            <h2 className="mt-1 font-display text-xl font-bold text-[#0F172A]">
+              Target Khatam Al-Qur'an — {activeMember.name}
+            </h2>
+            <p className="text-xs font-semibold text-[#475569]">
+              {khatamMode === 'harian'
+                ? `Mode Harian (${dailyRange.startLabel} – ${dailyRange.endLabel}) • ${khatamPlan.pagesPerDay} hal/hari (${khatamPlan.pagesPerPrayer} hal/shalat)`
+                : `Mode Bulanan (${activeMonthLabel}) • ${activeMember.khatamTarget}x khatam (${khatamPlan.pagesPerDay} hal/hari)`}
+            </p>
+          </div>
+          <div className="flex items-center gap-1 rounded-full bg-[#FEF4C7] px-3 py-1 text-xs font-extrabold text-[#B45309]">
+            <Flame className="h-3.5 w-3.5 text-[#F59E0B]" />
+            {streak} hari
+          </div>
+        </div>
+
+        <div className="mt-4">
+          <div className="flex items-center justify-between text-xs font-bold text-[#475569]">
+            <span>
+              Progres: {completedPagesCount} / {targetTotalPages} halaman ({completedJuz} Juz)
+            </span>
+            <span className="text-[#2563EB]">{khatamProgressPct}%</span>
+          </div>
+          <div className="mt-1.5 h-3 w-full overflow-hidden rounded-full bg-[#DBEAFE]">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-[#2563EB] to-[#22C55E] transition-all"
+              style={{ width: `${khatamProgressPct}%` }}
+            />
+          </div>
+        </div>
+
+        <div className="mt-5">
+          <div className="mb-2.5 flex items-center justify-between">
+            <span className="text-xs font-extrabold text-[#0F172A]">
+              Centang Selesai Shalat ({pagesToday}/{khatamPlan.pagesPerDay} hal)
+            </span>
+            <button
+              type="button"
+              onClick={() => onNavigate('khatam')}
+              className="text-xs font-extrabold text-[#2563EB] hover:underline"
+            >
+              Atur Target & Rapor Khatam →
+            </button>
           </div>
 
-          <div className="mt-4">
-            <div className="flex items-center justify-between text-xs font-bold text-[#475569]">
-              <span>
-                Progres {activeMonthLabel}: {completedJuz} / {targetTotalJuz} Juz
-              </span>
-              <span className="text-[#2563EB]">{khatamProgressPct}%</span>
-            </div>
-            <div className="mt-1.5 h-3 w-full overflow-hidden rounded-full bg-[#DBEAFE]">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-[#2563EB] to-[#22C55E] transition-all"
-                style={{ width: `${khatamProgressPct}%` }}
-              />
-            </div>
-          </div>
-
-          <div className="mt-5">
-            <div className="mb-2.5 flex items-center justify-between">
-              <span className="text-xs font-extrabold text-[#0F172A]">
-                Centang Selesai Shalat ({pagesToday}/{khatamPlan.pagesPerDay} hal)
-              </span>
-              <button
-                type="button"
-                onClick={() => onNavigate('khatam')}
-                className="text-xs font-extrabold text-[#2563EB] hover:underline"
-              >
-                Centang Per 1 Halaman & Mutaba'ah
-              </button>
-            </div>
-
-            <div className="grid grid-cols-5 gap-2">
-              {PRAYER_SLOTS.map((slot) => {
-                const checked = Boolean(todayEntry?.khatamPrayers[slot.id]);
-                return (
-                  <button
-                    key={slot.id}
-                    type="button"
-                    onClick={() => toggleKhatamPrayer(state.ramadanDay, slot.id)}
-                    aria-pressed={checked}
-                    className={`flex flex-col items-center justify-center rounded-2xl border-2 px-1.5 py-2.5 text-center transition-colors ${
+          <div className="grid grid-cols-5 gap-2">
+            {PRAYER_SLOTS.map((slot) => {
+              const checked = Boolean(todayEntry?.khatamPrayers[slot.id]);
+              return (
+                <button
+                  key={slot.id}
+                  type="button"
+                  onClick={() => toggleKhatamPrayer(state.ramadanDay, slot.id)}
+                  aria-pressed={checked}
+                  className={`flex flex-col items-center justify-center rounded-2xl border-2 px-1.5 py-2.5 text-center transition-colors ${
+                    checked
+                      ? 'border-[#22C55E] bg-[#DCFCE7] text-[#137336]'
+                      : 'border-[#DAE6FC] bg-[#F0F6FF] text-[#475569] hover:border-[#2563EB]'
+                  }`}
+                >
+                  <span
+                    className={`mb-1 flex h-6 w-6 items-center justify-center rounded-full ${
                       checked
-                        ? 'border-[#22C55E] bg-[#DCFCE7] text-[#137336]'
-                        : 'border-[#DAE6FC] bg-[#F0F6FF] text-[#475569] hover:border-[#2563EB]'
+                        ? 'bg-[#22C55E] text-white'
+                        : 'border-2 border-[#C7DAFA] bg-white'
                     }`}
                   >
-                    <span
-                      className={`mb-1 flex h-6 w-6 items-center justify-center rounded-full ${
-                        checked
-                          ? 'bg-[#22C55E] text-white'
-                          : 'border-2 border-[#C7DAFA] bg-white'
-                      }`}
-                    >
-                      {checked && <Check className="h-3.5 w-3.5" />}
-                    </span>
-                    <span className="text-xs font-extrabold">{slot.label}</span>
-                    <span className="text-[10px] font-bold opacity-80">
-                      {khatamPlan.pagesPerPrayer} hal
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-
-        {/* Family Today Warm Board */}
-        <section className="clay-card p-5 md:col-span-2">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#FCE7F3] text-[#EC4899]">
-                <Users className="h-4.5 w-4.5" />
-              </div>
-              <h2 className="font-display text-xl font-bold text-[#0F172A]">
-                Keluarga Hari Ini
-              </h2>
-            </div>
-            <span className="rounded-full bg-[#F0F6FF] px-2.5 py-0.5 text-xs font-bold text-[#475569]">
-              {state.members.length} profil
-            </span>
-          </div>
-
-          <div className="mt-4 space-y-3">
-            {familySummary.map((item) => {
-              const memberObj = state.members.find((m) => m.id === item.memberId);
-              return (
-                <div
-                  key={item.memberId}
-                  className="rounded-2xl border-2 border-[#DAE6FC] bg-[#F0F6FF] p-3"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <span
-                        className="flex h-9 w-9 items-center justify-center rounded-full text-xs font-extrabold text-white"
-                        style={{ backgroundColor: item.avatarColor }}
-                      >
-                        {item.memberName.slice(0, 2).toUpperCase()}
-                      </span>
-                      <div>
-                        <div className="text-sm font-extrabold text-[#0F172A]">
-                          {item.memberName}
-                        </div>
-                        <div className="text-xs font-semibold text-[#475569]">
-                          Tilawah {item.pagesToday}/{item.targetPagesPerDay} hal
-                        </div>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <div className="inline-flex items-center gap-0.5 rounded-full bg-[#FEF4C7] px-2 py-0.5 text-xs font-extrabold text-[#B45309]">
-                        <Star className="h-3 w-3 fill-[#F59E0B] text-[#F59E0B]" />
-                        {memberObj?.stars ?? 0}
-                      </div>
-                      <div className="mt-0.5 text-[11px] font-bold text-[#2563EB]">
-                        {item.checklistPercent}% ibadah
-                      </div>
-                    </div>
-                  </div>
-                  <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-white">
-                    <div
-                      className="h-full rounded-full bg-[#22C55E]"
-                      style={{ width: `${item.checklistPercent}%` }}
-                    />
-                  </div>
-                </div>
+                    {checked && <Check className="h-3.5 w-3.5" />}
+                  </span>
+                  <span className="text-xs font-extrabold">{slot.label}</span>
+                  <span className="text-[10px] font-bold opacity-80">
+                    {khatamPlan.pagesPerPrayer} hal
+                  </span>
+                </button>
               );
             })}
           </div>
-        </section>
-      </div>
+        </div>
+      </section>
 
-      {/* STIKER PENYEMANGAT & BINTANG */}
+      {/* 6. KELUARGA HARI INI */}
+      <section className="clay-card p-5">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#FCE7F3] text-[#EC4899]">
+              <Users className="h-4.5 w-4.5" />
+            </div>
+            <h2 className="font-display text-xl font-bold text-[#0F172A]">
+              Keluarga Hari Ini
+            </h2>
+          </div>
+          <span className="rounded-full bg-[#F0F6FF] px-2.5 py-0.5 text-xs font-bold text-[#475569]">
+            {state.members.length} profil
+          </span>
+        </div>
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          {familySummary.map((item) => {
+            const memberObj = state.members.find((m) => m.id === item.memberId);
+            return (
+              <div
+                key={item.memberId}
+                className="rounded-2xl border-2 border-[#DAE6FC] bg-[#F0F6FF] p-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className="flex h-9 w-9 items-center justify-center rounded-full text-xs font-extrabold text-white"
+                      style={{ backgroundColor: item.avatarColor }}
+                    >
+                      {item.memberName.slice(0, 2).toUpperCase()}
+                    </span>
+                    <div>
+                      <div className="text-sm font-extrabold text-[#0F172A]">
+                        {item.memberName}
+                      </div>
+                      <div className="text-xs font-semibold text-[#475569]">
+                        Tilawah {item.pagesToday}/{item.targetPagesPerDay} hal
+                      </div>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="inline-flex items-center gap-0.5 rounded-full bg-[#FEF4C7] px-2 py-0.5 text-xs font-extrabold text-[#B45309]">
+                      <Star className="h-3 w-3 fill-[#F59E0B] text-[#F59E0B]" />
+                      {memberObj?.stars ?? 0}
+                    </div>
+                    <div className="mt-0.5 text-[11px] font-bold text-[#2563EB]">
+                      {item.checklistPercent}% ibadah
+                    </div>
+                  </div>
+                </div>
+                <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-white">
+                  <div
+                    className="h-full rounded-full bg-[#22C55E]"
+                    style={{ width: `${item.checklistPercent}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 7. STIKER PENYEMANGAT */}
       <section className="clay-card-warm p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>

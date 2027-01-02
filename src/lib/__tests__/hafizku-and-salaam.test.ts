@@ -28,11 +28,11 @@ const TIMINGS: PrayerTimings = {
 };
 
 describe('Hafizku 8-in-1 features, 6 games, rewards & S-Salaam prayer phases', () => {
-  it('bundles 29 Hijaiyah letters, 6 Adab lessons, 5 Adab quiz items, and 24 popular Duas', () => {
+  it('bundles 29 Hijaiyah letters, 6 Adab lessons, 5 Adab quiz items, and complete Duas & Dzikir', () => {
     expect(HIJAIYAH_LETTERS).toHaveLength(29);
     expect(ADAB_LESSONS).toHaveLength(6);
     expect(ADAB_QUIZ).toHaveLength(5);
-    expect(RAMADAN_DUAS).toHaveLength(24);
+    expect(RAMADAN_DUAS.length).toBeGreaterThanOrEqual(30);
   });
 
   it('generates Lengkapi Kata, Tebak Arti (with verified Indonesian translations), and Tebak Tahsin games', () => {

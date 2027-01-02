@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import {
   addFamilyMember,
+  createDefaultDailyKhatamConfig,
   createEmptyDailyMutabaah,
   deleteFamilyMember,
   exportBackupJson,
@@ -25,8 +26,10 @@ import type {
   ArabicFontSize,
   CalendarSystem,
   DailyChecklist,
+  DailyKhatamConfig,
   FamilyMember,
   GameSessionResult,
+  KhatamPlanMode,
   MemberRole,
   MurajaahQuality,
   PrayerSlot,
@@ -48,6 +51,8 @@ interface AppContextValue {
   }) => void;
   removeMember: (memberId: string) => string | undefined;
   updateMemberKhatam: (khatamTarget: number, customPagesPerDay?: number) => void;
+  setKhatamMode: (mode: KhatamPlanMode) => void;
+  updateDailyKhatamConfig: (patch: Partial<DailyKhatamConfig>) => void;
   setMemberAgeMode: (ageMode: AgeMode) => void;
   toggleHijaiyahLearned: (letterId: string) => void;
   markAdabCompleted: () => void;
@@ -234,6 +239,44 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             ? Math.round(customPagesPerDay)
             : undefined,
       }));
+    },
+
+    setKhatamMode(mode) {
+      updateActiveMember((member) => ({
+        ...member,
+        khatamMode: mode,
+      }));
+    },
+
+    updateDailyKhatamConfig(patch) {
+      updateActiveMember((member) => {
+        const current =
+          member.dailyKhatamConfig ?? createDefaultDailyKhatamConfig();
+        const next: DailyKhatamConfig = {
+          ...current,
+          ...patch,
+          targetTimes: Math.max(
+            1,
+            Math.min(10, Math.round(patch.targetTimes ?? current.targetTimes) || 1)
+          ),
+          totalDays: Math.max(
+            1,
+            Math.min(365, Math.round(patch.totalDays ?? current.totalDays) || 30)
+          ),
+          startMonth: Math.max(
+            1,
+            Math.min(12, Math.round(patch.startMonth ?? current.startMonth) || 1)
+          ),
+          startDay: Math.max(
+            1,
+            Math.min(31, Math.round(patch.startDay ?? current.startDay) || 1)
+          ),
+        };
+        return {
+          ...member,
+          dailyKhatamConfig: next,
+        };
+      });
     },
 
     setMemberAgeMode(ageMode) {

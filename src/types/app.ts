@@ -11,10 +11,28 @@ export type GameMode =
   | 'tebak_surat'
   | 'tebak_arti'
   | 'tebak_tahsin';
-export type NavTab = 'beranda' | 'khatam' | 'mushaf' | 'game' | 'belajar' | 'doa';
+export type NavTab =
+  | 'beranda'
+  | 'khatam'
+  | 'mushaf'
+  | 'hafalan'
+  | 'game'
+  | 'belajar'
+  | 'doa'
+  | 'ramadhan';
 export type PrayerSlot = 'subuh' | 'dzuhur' | 'ashar' | 'maghrib' | 'isya';
 export type PrayerSkyPhase = 'subuh' | 'dzuhur' | 'ashar' | 'maghrib' | 'isya';
 export type CalendarSystem = 'hijri' | 'masehi';
+export type KhatamPlanMode = 'harian' | 'bulanan';
+
+export interface DailyKhatamConfig {
+  targetTimes: number;
+  totalDays: number;
+  calendarSystem: CalendarSystem;
+  startMonth: number;
+  startYear: number;
+  startDay: number;
+}
 
 export interface Ayah {
   numberInSurah: number;
@@ -89,6 +107,8 @@ export interface FamilyMember {
   avatarColor: string;
   khatamTarget: number;
   customPagesPerDay?: number;
+  khatamMode?: KhatamPlanMode;
+  dailyKhatamConfig?: DailyKhatamConfig;
   stars?: number;
   learnedHijaiyah?: string[];
   adabCompleted?: boolean;

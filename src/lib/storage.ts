@@ -2,8 +2,10 @@ import type {
   AppState,
   ArabicFontSize,
   DailyChecklist,
+  DailyKhatamConfig,
   DailyMutabaah,
   FamilyMember,
+  KhatamPlanMode,
   MemberRole,
 } from '../types/app';
 import { DEFAULT_RECITER_ID, isValidReciterId } from './audio-service';
@@ -86,6 +88,17 @@ function makeId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
+export function createDefaultDailyKhatamConfig(): DailyKhatamConfig {
+  return {
+    targetTimes: 1,
+    totalDays: 30,
+    calendarSystem: 'hijri',
+    startMonth: 9,
+    startYear: DEFAULT_HIJRI_YEAR,
+    startDay: 1,
+  };
+}
+
 export function createInitialState(): AppState {
   const defaultMember: FamilyMember = {
     id: 'member_ayah_default',
@@ -94,6 +107,8 @@ export function createInitialState(): AppState {
     ageMode: 'penjelajah',
     avatarColor: '#2563EB',
     khatamTarget: 1,
+    khatamMode: 'bulanan',
+    dailyKhatamConfig: createDefaultDailyKhatamConfig(),
     stars: 0,
     learnedHijaiyah: [],
     adabCompleted: false,
@@ -481,6 +496,36 @@ export function parseAndValidateBackup(
 
       return {
         ...m,
+        khatamMode:
+          m.khatamMode === 'harian' || m.khatamMode === 'bulanan'
+            ? (m.khatamMode as KhatamPlanMode)
+            : 'bulanan',
+        dailyKhatamConfig: isPlainObject(m.dailyKhatamConfig)
+          ? {
+              targetTimes: Math.max(
+                1,
+                Math.min(10, Number(m.dailyKhatamConfig.targetTimes) || 1)
+              ),
+              totalDays: Math.max(
+                1,
+                Math.min(365, Number(m.dailyKhatamConfig.totalDays) || 30)
+              ),
+              calendarSystem:
+                m.dailyKhatamConfig.calendarSystem === 'masehi'
+                  ? 'masehi'
+                  : 'hijri',
+              startMonth: Math.max(
+                1,
+                Math.min(12, Number(m.dailyKhatamConfig.startMonth) || 9)
+              ),
+              startYear:
+                Number(m.dailyKhatamConfig.startYear) || DEFAULT_HIJRI_YEAR,
+              startDay: Math.max(
+                1,
+                Math.min(31, Number(m.dailyKhatamConfig.startDay) || 1)
+              ),
+            }
+          : createDefaultDailyKhatamConfig(),
         ageMode: VALID_AGE_MODES.includes(
           m.ageMode as (typeof VALID_AGE_MODES)[number]
         )

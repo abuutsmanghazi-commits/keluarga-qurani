@@ -1,9 +1,7 @@
-import React, { useEffect, useState } from 'react';
-import { ExternalLink, Eye, PlayCircle } from 'lucide-react';
-import {
-  AYMAN_SUWAID_PLAYLIST_URL,
-  type HijaiyahLetter,
-} from '../data/hijaiyah';
+import React, { useState } from 'react';
+import { RotateCcw } from 'lucide-react';
+import type { HijaiyahLetter } from '../data/hijaiyah';
+import { getAreaForLetter } from '../data/makhraj-guide';
 
 interface MakhrajPoint {
   cx: number;
@@ -200,40 +198,47 @@ function getMakhrajVisual(letter: HijaiyahLetter): MakhrajPoint {
   }
 }
 
+export type AnimationSpeed = 0.5 | 0.75 | 1;
+
 interface MakhrajDiagramProps {
   letter: HijaiyahLetter;
-  autoShowVideo?: boolean;
+  speed?: AnimationSpeed;
+  onSpeedChange?: (speed: AnimationSpeed) => void;
+  onReplay?: () => void;
 }
 
 export const MakhrajDiagram: React.FC<MakhrajDiagramProps> = ({
   letter,
-  autoShowVideo = false,
+  speed = 1,
+  onSpeedChange,
+  onReplay,
 }) => {
-  const [viewMode, setViewMode] = useState<'video' | 'diagram'>(
-    autoShowVideo ? 'video' : 'diagram'
-  );
+  const [replaySeed, setReplaySeed] = useState(0);
   const pt = getMakhrajVisual(letter);
+  const area = getAreaForLetter(letter.id);
   const isJahr = letter.sifat.includes('Jahr');
   const isHams = letter.sifat.includes('Hams');
   const isIstila = letter.sifat.includes('Isti’la');
+  const isQalqalah = letter.sifat.includes('Qalqalah');
 
-  // Switch cleanly when autoShowVideo prop changes
-  useEffect(() => {
-    if (autoShowVideo) {
-      setViewMode('video');
-    }
-  }, [autoShowVideo, letter.id]);
+  // Duration inversely scales with animation speed (0.5x = slower for careful observation)
+  const pulseDurationSec = (1.6 / speed).toFixed(2);
+
+  const handleReplay = () => {
+    setReplaySeed((n) => n + 1);
+    onReplay?.();
+  };
 
   return (
     <div
       data-testid="makhraj-diagram"
       className="rounded-3xl border-2 border-[#DAE6FC] bg-white p-3.5"
     >
-      {/* Header + Mode Switch: Video Asli Syaikh Aiman vs Diagram Tajwid Bergambar */}
+      {/* Header: Makhraj Zone + Arabic Title */}
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <div>
           <span className="text-[11px] font-extrabold text-[#1842B4]">
-            MAKHRAJ ALA SYAIKH DR. AIMAN SUWAID
+            ANIMASI PENAMPANG KEPALA • MAKHRAJ HURUF
           </span>
           <div className="text-xs font-bold text-[#0F172A]">{pt.zoneLabel}</div>
         </div>
@@ -242,216 +247,244 @@ export const MakhrajDiagram: React.FC<MakhrajDiagramProps> = ({
         </span>
       </div>
 
-      <div className="mb-3 grid grid-cols-2 gap-1.5 rounded-2xl bg-[#F0F6FF] p-1">
+      {/* Speed controls (0.5x, 0.75x, 1x) + Replay button (ATM Makhroj app) */}
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#F0F6FF] px-2.5 py-1.5">
+        <div
+          className="flex items-center gap-1"
+          role="group"
+          aria-label="Kecepatan animasi makhraj"
+        >
+          <span className="mr-1 text-[10px] font-extrabold text-[#475569]">
+            Kecepatan:
+          </span>
+          {([0.5, 0.75, 1] as AnimationSpeed[]).map((sp) => (
+            <button
+              key={sp}
+              type="button"
+              onClick={() => onSpeedChange?.(sp)}
+              aria-pressed={speed === sp}
+              className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold transition-colors ${
+                speed === sp
+                  ? 'bg-[#2563EB] text-white'
+                  : 'bg-white text-[#475569] hover:bg-[#DBEAFE]'
+              }`}
+            >
+              {sp === 0.5 ? '½×' : sp === 0.75 ? '¾×' : '1×'}
+            </button>
+          ))}
+        </div>
+
         <button
           type="button"
-          onClick={() => setViewMode('video')}
-          className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-1.5 text-xs font-extrabold transition-colors ${
-            viewMode === 'video'
-              ? 'bg-[#2563EB] text-white shadow-xs'
-              : 'text-[#475569] hover:text-[#0F172A]'
-          }`}
+          onClick={handleReplay}
+          className="inline-flex items-center gap-1 rounded-full bg-[#FEF4C7] px-2.5 py-1 text-[11px] font-extrabold text-[#B45309] hover:bg-[#FDE68A]"
         >
-          <PlayCircle className="h-3.5 w-3.5" />
-          Suara & Visual Syaikh Aiman
-        </button>
-        <button
-          type="button"
-          onClick={() => setViewMode('diagram')}
-          className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-1.5 text-xs font-extrabold transition-colors ${
-            viewMode === 'diagram'
-              ? 'bg-[#2563EB] text-white shadow-xs'
-              : 'text-[#475569] hover:text-[#0F172A]'
-          }`}
-        >
-          <Eye className="h-3.5 w-3.5" />
-          Diagram Anatomi Offline
+          <RotateCcw className="h-3 w-3" />
+          Ulangi + Suara
         </button>
       </div>
 
-      {viewMode === 'video' ? (
-        <div className="space-y-2">
-          <div className="relative aspect-video w-full overflow-hidden rounded-2xl border-2 border-[#DAE6FC] bg-[#0F172A]">
-            <iframe
-              key={letter.youtubeVideoId}
-              src={`https://www.youtube-nocookie.com/embed/${letter.youtubeVideoId}?rel=0`}
-              title={`Latihan Pengucapan Huruf ${letter.name} — Syaikh Prof. Dr. Aiman Rusydi Suwaid`}
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowFullScreen
-              className="h-full w-full border-0"
-            />
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-[#475569]">
-            <span>
-              Suara & visual makhraj asli <strong>Syaikh Prof. Dr. Aiman Rusydi Suwaid</strong>
-            </span>
-            <a
-              href={AYMAN_SUWAID_PLAYLIST_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 font-extrabold text-[#2563EB] hover:underline"
-            >
-              Playlist Lengkap
-              <ExternalLink className="h-3 w-3" />
-            </a>
-          </div>
-        </div>
-      ) : (
-        /* Tajwid Bergambar Style Cross-Section SVG (Dynamic Tongue Posture + Airflow + Vocal Cords) */
-        <div>
-          <svg
-            viewBox="0 0 320 220"
-            role="img"
-            aria-label={`Diagram anatomi makhraj huruf ${letter.name} di ${pt.zoneLabel}`}
-            className="h-52 w-full rounded-2xl bg-[#F8FAFC]"
-          >
-            {/* Head profile */}
-            <path
-              d="M 86 24 C 145 14, 245 30, 266 104 C 275 138, 262 180, 242 210 L 164 210 C 168 188, 166 170, 152 164 C 122 160, 92 168, 74 154 C 62 146, 58 136, 62 128 C 52 126, 50 118, 58 114 C 50 110, 52 100, 66 96 C 54 90, 50 78, 62 68 C 72 58, 74 34, 86 24 Z"
-              fill="#FDE4CF"
-              stroke="#D9A37C"
+      {/* Tajwid Bergambar Head Cross-Section Animated SVG */}
+      <svg
+        key={`${letter.id}-${replaySeed}`}
+        viewBox="0 0 320 220"
+        role="img"
+        aria-label={`Diagram anatomi makhraj huruf ${letter.name} di ${pt.zoneLabel}`}
+        className="h-56 w-full rounded-2xl bg-[#F8FAFC]"
+      >
+        {/* Head profile */}
+        <path
+          d="M 86 24 C 145 14, 245 30, 266 104 C 275 138, 262 180, 242 210 L 164 210 C 168 188, 166 170, 152 164 C 122 160, 92 168, 74 154 C 62 146, 58 136, 62 128 C 52 126, 50 118, 58 114 C 50 110, 52 100, 66 96 C 54 90, 50 78, 62 68 C 72 58, 74 34, 86 24 Z"
+          fill="#FDE4CF"
+          stroke="#D9A37C"
+          strokeWidth="2.2"
+        />
+
+        {/* Nasal cavity (Al-Khaisyum) */}
+        <path
+          d="M 74 78 C 98 62, 148 56, 184 76 C 194 82, 198 94, 196 108 L 178 106 C 174 88, 134 80, 86 90 Z"
+          fill={pt.nasal ? '#FCE7F3' : '#FFE4E6'}
+          stroke={pt.nasal ? '#EC4899' : '#FDA4AF'}
+          strokeWidth={pt.nasal ? '2.5' : '1.4'}
+        />
+
+        {/* Oral & Throat cavity (Al-Jauf & Al-Halq) */}
+        <path
+          d="M 64 106 C 95 92, 155 90, 186 108 C 204 120, 214 148, 214 208 L 184 208 C 184 166, 180 144, 166 136 C 138 144, 92 142, 64 128 Z"
+          fill={letter.makhrajGroup === 'rongga' ? '#DCFCE7' : '#FFF1F2'}
+          stroke="#FDA4AF"
+          strokeWidth="1.4"
+        />
+
+        {/* Hard palate (bone) + Soft palate / Uvula */}
+        <path
+          d="M 76 102 C 106 86, 150 86, 178 102"
+          fill="none"
+          stroke="#E11D48"
+          strokeWidth="4"
+          strokeLinecap="round"
+        />
+        <path
+          d="M 176 101 Q 186 108 182 117"
+          fill="none"
+          stroke="#FB7185"
+          strokeWidth="3.5"
+          strokeLinecap="round"
+        />
+
+        {/* Upper & Lower Incisors (Tsanaya) */}
+        <rect
+          x="68"
+          y="102"
+          width="8"
+          height="11"
+          rx="2.5"
+          fill="#FFFFFF"
+          stroke="#64748B"
+          strokeWidth="1.5"
+        />
+        <rect
+          x="70"
+          y="122"
+          width="8"
+          height="10"
+          rx="2.5"
+          fill="#FFFFFF"
+          stroke="#64748B"
+          strokeWidth="1.5"
+        />
+
+        {/* Dynamic Letter-Specific Tongue Posture */}
+        <path
+          d={pt.tonguePath}
+          fill={isIstila ? '#FB7185' : '#FCA5A5'}
+          stroke="#BE123C"
+          strokeWidth="2"
+        />
+
+        {/* Airflow path (dashed blue for Hams / continuous gold for Jahr) */}
+        <path
+          d="M 199 200 C 199 162, 195 124, 168 112 C 140 100, 102 104, 62 116"
+          fill="none"
+          stroke={isHams ? '#0284C7' : '#F59E0B'}
+          strokeWidth="2.4"
+          strokeDasharray={isHams ? '6 4' : 'none'}
+          opacity="0.8"
+        />
+
+        {/* Vocal cord vibration marker at larynx for Jahr */}
+        {isJahr && (
+          <g>
+            <ellipse
+              cx="199"
+              cy="192"
+              rx="11"
+              ry="4"
+              fill="none"
+              stroke="#F59E0B"
               strokeWidth="2.2"
+              style={{ animationDuration: `${pulseDurationSec}s` }}
+              className="animate-makhraj-pulse"
             />
-
-            {/* Nasal cavity (Al-Khaisyum) */}
-            <path
-              d="M 74 78 C 98 62, 148 56, 184 76 C 194 82, 198 94, 196 108 L 178 106 C 174 88, 134 80, 86 90 Z"
-              fill={pt.nasal ? '#FCE7F3' : '#FFE4E6'}
-              stroke={pt.nasal ? '#EC4899' : '#FDA4AF'}
-              strokeWidth={pt.nasal ? '2.5' : '1.4'}
-            />
-
-            {/* Oral & Throat cavity (Al-Jauf & Al-Halq) */}
-            <path
-              d="M 64 106 C 95 92, 155 90, 186 108 C 204 120, 214 148, 214 208 L 184 208 C 184 166, 180 144, 166 136 C 138 144, 92 142, 64 128 Z"
-              fill={letter.makhrajGroup === 'rongga' ? '#DCFCE7' : '#FFF1F2'}
-              stroke="#FDA4AF"
-              strokeWidth="1.4"
-            />
-
-            {/* Hard palate (bone) + Soft palate / Uvula */}
-            <path
-              d="M 76 102 C 106 86, 150 86, 178 102"
-              fill="none"
-              stroke="#E11D48"
-              strokeWidth="4"
-              strokeLinecap="round"
-            />
-            <path
-              d="M 176 101 Q 186 108 182 117"
-              fill="none"
-              stroke="#FB7185"
-              strokeWidth="3.5"
-              strokeLinecap="round"
-            />
-
-            {/* Upper & Lower Incisors (Tsanaya) */}
-            <rect x="68" y="102" width="8" height="11" rx="2.5" fill="#FFFFFF" stroke="#64748B" strokeWidth="1.5" />
-            <rect x="70" y="122" width="8" height="10" rx="2.5" fill="#FFFFFF" stroke="#64748B" strokeWidth="1.5" />
-
-            {/* Dynamic Letter-Specific Tongue Posture */}
-            <path
-              d={pt.tonguePath}
-              fill={isIstila ? '#FB7185' : '#FCA5A5'}
-              stroke="#BE123C"
-              strokeWidth="2"
-            />
-
-            {/* Airflow path (dashed blue for Hams / continuous gold for Jahr) */}
-            <path
-              d="M 199 200 C 199 162, 195 124, 168 112 C 140 100, 102 104, 62 116"
-              fill="none"
-              stroke={isHams ? '#0284C7' : '#F59E0B'}
-              strokeWidth="2"
-              strokeDasharray={isHams ? '5 4' : 'none'}
-              opacity="0.72"
-            />
-
-            {/* Vocal cord vibration marker at larynx for Jahr */}
-            {isJahr && (
-              <g>
-                <ellipse
-                  cx="199"
-                  cy="192"
-                  rx="11"
-                  ry="4"
-                  fill="none"
-                  stroke="#F59E0B"
-                  strokeWidth="2"
-                  className="animate-makhraj-pulse"
-                />
-                <text x="218" y="196" fontSize="7.5" fontWeight="700" fill="#B45309">
-                  Pita Suara Bergetar
-                </text>
-              </g>
-            )}
-
-            {/* Nasal resonance airflow for Nun & Mim */}
-            {pt.nasal && (
-              <path
-                d="M 184 102 C 176 80, 136 72, 82 82"
-                fill="none"
-                stroke="#EC4899"
-                strokeWidth="2.5"
-                strokeDasharray="4 3"
-              />
-            )}
-
-            {/* Zone labels */}
-            <text x="108" y="72" fontSize="8" fontWeight="700" fill="#9D174D">
-              Khaisyum (Hidung)
+            <text x="218" y="196" fontSize="7.5" fontWeight="700" fill="#B45309">
+              Pita Suara Bergetar
             </text>
-            <text x="104" y="146" fontSize="8" fontWeight="700" fill="#881337">
-              {isIstila ? 'Lidah Terangkat (Tebal)' : 'Lidah (Al-Lisan)'}
-            </text>
-            <text x="218" y="156" fontSize="8" fontWeight="700" fill="#9D174D">
-              Tenggorokan
-            </text>
-            <text x="10" y="122" fontSize="8" fontWeight="700" fill="#B45309">
-              Bibir
-            </text>
+          </g>
+        )}
 
-            {/* Active Makhraj Pulsing Point */}
-            <g>
-              <circle
-                cx={pt.cx}
-                cy={pt.cy}
-                r="16"
-                fill={pt.color}
-                opacity="0.28"
-                className="animate-makhraj-pulse"
-              />
-              <circle
-                cx={pt.cx}
-                cy={pt.cy}
-                r="9.5"
-                fill={pt.color}
-                stroke="#FFFFFF"
-                strokeWidth="2.5"
-              />
-              <text
-                x={pt.cx}
-                y={pt.cy + 3.5}
-                textAnchor="middle"
-                fontSize="11"
-                fontWeight="700"
-                fill="#FFFFFF"
-              >
-                {letter.char}
-              </text>
-            </g>
-          </svg>
+        {/* Nasal resonance airflow for Nun & Mim */}
+        {pt.nasal && (
+          <path
+            d="M 184 102 C 176 80, 136 72, 82 82"
+            fill="none"
+            stroke="#EC4899"
+            strokeWidth="2.5"
+            strokeDasharray="4 3"
+          />
+        )}
 
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-1 text-[10px] font-bold text-[#475569]">
-            <span>
-              {isHams ? '💨 Aliran Napas (Hams)' : '🔊 Getaran Pita Suara (Jahr)'}
-            </span>
-            <span>
-              {isIstila ? '⬆️ Pangkal Lidah Naik (Tebal)' : '➡️ Pangkal Lidah Rileks (Tipis)'}
-            </span>
-          </div>
+        {/* Anatomical labels */}
+        <text x="108" y="72" fontSize="8" fontWeight="700" fill="#9D174D">
+          Khaisyum (Hidung)
+        </text>
+        <text x="100" y="146" fontSize="8" fontWeight="700" fill="#881337">
+          {isIstila ? 'Lidah Terangkat (Tebal)' : 'Lidah (Al-Lisan)'}
+        </text>
+        <text x="218" y="156" fontSize="8" fontWeight="700" fill="#9D174D">
+          Tenggorokan
+        </text>
+        <text x="10" y="122" fontSize="8" fontWeight="700" fill="#B45309">
+          Bibir
+        </text>
+
+        {/* Active Makhraj Pulsing Point */}
+        <g>
+          <circle
+            cx={pt.cx}
+            cy={pt.cy}
+            r="17"
+            fill={pt.color}
+            opacity="0.28"
+            style={{ animationDuration: `${pulseDurationSec}s` }}
+            className="animate-makhraj-pulse"
+          />
+          <circle
+            cx={pt.cx}
+            cy={pt.cy}
+            r="10"
+            fill={pt.color}
+            stroke="#FFFFFF"
+            strokeWidth="2.5"
+          />
+          <text
+            x={pt.cx}
+            y={pt.cy + 3.5}
+            textAnchor="middle"
+            fontSize="11"
+            fontWeight="700"
+            fill="#FFFFFF"
+          >
+            {letter.char}
+          </text>
+        </g>
+      </svg>
+
+      {/* Live Airflow / Vibration / Sifat Indicators */}
+      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10px] font-extrabold">
+        <span className="rounded-full bg-[#DBEAFE] px-2.5 py-0.5 text-[#1842B4]">
+          {isHams ? '💨 Aliran Napas (Hams)' : '🔊 Pita Suara Bergetar (Jahr)'}
+        </span>
+        <span className="rounded-full bg-[#FEF4C7] px-2.5 py-0.5 text-[#B45309]">
+          {isIstila ? '⬆️ Pangkal Lidah Naik (Tebal)' : '➡️ Pangkal Lidah Rileks (Tipis)'}
+        </span>
+        {isQalqalah && (
+          <span className="rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[#137336]">
+            ⚡ Pantulan (Qalqalah)
+          </span>
+        )}
+        {pt.nasal && (
+          <span className="rounded-full bg-[#FCE7F3] px-2.5 py-0.5 text-[#B81F64]">
+            👃 Dengung Hidung (Ghunnah)
+          </span>
+        )}
+      </div>
+
+      {/* Bait Matan Al-Jazariyyah for this Makhraj */}
+      <div className="mt-2.5 rounded-2xl border border-[#DAE6FC] bg-[#F8FAFC] p-2.5">
+        <div className="text-[10px] font-extrabold text-[#1842B4]">
+          BAIT MATAN AL-JAZARIYYAH ({area.arabicName})
         </div>
-      )}
+        <p
+          dir="rtl"
+          lang="ar"
+          className="arabic-text mt-1 text-right text-sm font-bold text-[#0F172A]"
+        >
+          {area.jazariyyahArabic}
+        </p>
+        <p className="mt-1 text-[11px] font-semibold italic text-[#475569]">
+          {area.jazariyyahMeaning}
+        </p>
+      </div>
     </div>
   );
 };

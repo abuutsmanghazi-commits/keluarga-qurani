@@ -217,3 +217,99 @@ export function buildWhatsAppRaporUrl(rapor: RaporHafalan, ramadanDay: number): 
   ];
   return `https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`;
 }
+
+export interface RaporKhatam {
+  memberName: string;
+  modeLabel: string;
+  periodLabel: string;
+  targetTimes: number;
+  totalTargetPages: number;
+  completedPagesCount: number;
+  remainingPages: number;
+  completedJuz: number;
+  percentComplete: number;
+  pagesPerDayRequired: number;
+  pagesPerPrayerRequired: number;
+  streakDays: number;
+  statusLabel: 'Tuntas Khatam' | 'On Track' | 'Ayo Kejar Target';
+  guidance: string;
+}
+
+export function buildRaporKhatam(params: {
+  memberName: string;
+  modeLabel: string;
+  periodLabel: string;
+  targetTimes: number;
+  totalDays: number;
+  currentDayInPeriod: number;
+  completedPagesCount: number;
+  streakDays: number;
+}): RaporKhatam {
+  const safeTargetTimes = Math.max(1, params.targetTimes);
+  const totalTargetPages = 604 * safeTargetTimes;
+  const completed = Math.max(0, params.completedPagesCount);
+  const remainingPages = Math.max(0, totalTargetPages - completed);
+  const completedJuz = Math.floor(completed / 20);
+  const percentComplete = Math.min(
+    100,
+    Math.round((completed / totalTargetPages) * 100)
+  );
+  const safeDays = Math.max(1, params.totalDays);
+  const pagesPerDayRequired = Math.ceil(totalTargetPages / safeDays);
+  const pagesPerPrayerRequired = Math.max(
+    1,
+    Math.ceil(pagesPerDayRequired / 5)
+  );
+
+  const expectedByToday = Math.min(
+    totalTargetPages,
+    Math.max(1, params.currentDayInPeriod) * pagesPerDayRequired
+  );
+
+  let statusLabel: RaporKhatam['statusLabel'] = 'Ayo Kejar Target';
+  if (completed >= totalTargetPages) {
+    statusLabel = 'Tuntas Khatam';
+  } else if (completed >= Math.floor(expectedByToday * 0.75)) {
+    statusLabel = 'On Track';
+  }
+
+  const guidance =
+    statusLabel === 'Tuntas Khatam'
+      ? `Alhamdulillah! ${params.memberName} telah menuntaskan target khatam ${params.periodLabel}. Semoga berkah dan istiqamah!`
+      : statusLabel === 'On Track'
+        ? `Masya Allah, tilawah ${params.memberName} berjalan sesuai jadwal! Pertahankan ${pagesPerPrayerRequired} halaman setiap selesai shalat fardhu.`
+        : `Masih ada ${remainingPages} halaman menuju khatam. Yuk sempatkan ${pagesPerPrayerRequired}–${pagesPerPrayerRequired + 1} halaman setiap selesai shalat agar target ${params.periodLabel} tercapai!`;
+
+  return {
+    memberName: params.memberName,
+    modeLabel: params.modeLabel,
+    periodLabel: params.periodLabel,
+    targetTimes: safeTargetTimes,
+    totalTargetPages,
+    completedPagesCount: completed,
+    remainingPages,
+    completedJuz,
+    percentComplete,
+    pagesPerDayRequired,
+    pagesPerPrayerRequired,
+    streakDays: params.streakDays,
+    statusLabel,
+    guidance,
+  };
+}
+
+export function buildWhatsAppKhatamRaporUrl(rapor: RaporKhatam): string {
+  const lines = [
+    `📖 *Rapor Khatam Al-Qur'an — Keluarga Qur'ani*`,
+    `Nama: *${rapor.memberName}*`,
+    `Mode: ${rapor.modeLabel}`,
+    `Periode: *${rapor.periodLabel}*`,
+    `Target: ${rapor.targetTimes}x Khatam (${rapor.pagesPerDayRequired} hal/hari • ${rapor.pagesPerPrayerRequired} hal/shalat)`,
+    `Progres: *${rapor.completedPagesCount} / ${rapor.totalTargetPages} halaman* (${rapor.percentComplete}% • ${rapor.completedJuz} Juz)`,
+    `Sisa: ${rapor.remainingPages} halaman | 🔥 Streak: ${rapor.streakDays} hari`,
+    `Status: *${rapor.statusLabel}*`,
+    ``,
+    `💡 ${rapor.guidance}`,
+  ];
+  return `https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`;
+}

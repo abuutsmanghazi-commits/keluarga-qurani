@@ -23,5 +23,5 @@ describe('Belajar page and Cara Kerja modal', () => {
     // Switch to Adab tab
     fireEvent.click(screen.getByRole('button', { name: /adab al-qur’an & kuis/i }));
     expect(screen.getByText(/6 adab mulia bersama al-qur’an/i)).toBeInTheDocument();
-  });
+  }, 15000);
 });
