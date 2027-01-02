@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { AyahAudioButton } from '../components/AyahAudioButton';
 import { GameModeIllustration } from '../components/GameModeIllustrations';
+import { QcfAyahText } from '../components/QcfAyahText';
 import { TajweedArabicText } from '../components/TajweedArabicText';
 import { useApp } from '../context/AppContext';
 import { SURAH_META, getSurahMeta, getSurahsByJuz } from '../data/surah-meta';
@@ -721,32 +722,54 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
           {currentQuestion.mode !== 'susun' &&
             currentQuestion.mode !== 'susun_ayat' && (
             <div
-              dir="rtl"
-              lang="ar"
               data-testid="game-prompt-arabic"
-              className={`mt-4 rounded-3xl border-2 border-[#E8DFC8] bg-[#FBF8F1] px-5 py-5 text-right text-[#141413] shadow-xs`}
+              className="mt-4 overflow-hidden rounded-3xl border-[3px] border-[#2563EB] bg-[#FBF8F1] shadow-sm"
             >
-              {currentQuestion.mode !== 'tebak_surat' &&
-                currentQuestion.mode !== 'tebak_tahsin' && (
-                  <div
-                    dir="ltr"
-                    className="mb-2.5 flex items-center justify-between border-b border-[#E8DFC8]/80 pb-1.5 text-[11px] font-bold text-[#8C583A]"
-                  >
-                    <span>QS. {currentQuestion.surahName}</span>
-                    <span>Ayat {currentQuestion.ayahNumber}</span>
-                  </div>
+              {/* Distinct SOAL Banner */}
+              <div
+                dir="ltr"
+                className="flex flex-wrap items-center justify-between gap-2 bg-[#2563EB] px-4 py-2 text-xs font-extrabold text-white"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <span>📖</span>
+                  {currentQuestion.mode === 'sambung'
+                    ? 'SOAL — AYAT PANCINGAN'
+                    : currentQuestion.mode === 'lengkapi_kata'
+                      ? 'SOAL — LENGKAPI KATA YANG HILANG'
+                      : currentQuestion.mode === 'tebak_surat'
+                        ? 'SOAL — TEBAK NAMA SURAT'
+                        : currentQuestion.mode === 'tebak_arti'
+                          ? 'SOAL — TEBAK ARTI AYAT'
+                          : 'SOAL — TAHSIN & TAJWID'}
+                </span>
+                {currentQuestion.mode !== 'tebak_surat' &&
+                  currentQuestion.mode !== 'tebak_tahsin' && (
+                    <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-[11px]">
+                      QS. {currentQuestion.surahName} • Ayat{' '}
+                      {currentQuestion.ayahNumber}
+                    </span>
+                  )}
+              </div>
+
+              <div
+                dir="rtl"
+                lang="ar"
+                className={`arabic-text ${arabicSizeClass} px-5 py-5 text-right leading-[2.25] text-[#141413]`}
+              >
+                {currentQuestion.mode === 'tebak_tahsin' ? (
+                  <TajweedArabicText
+                    text={currentQuestion.promptArabic}
+                    tajweed={tajweedEnabled}
+                  />
+                ) : (
+                  <QcfAyahText
+                    surahNumber={currentQuestion.surahNumber}
+                    ayahNumber={currentQuestion.ayahNumber}
+                    fallbackText={currentQuestion.promptArabic}
+                    tajweed={tajweedEnabled}
+                    blankWordIndex={currentQuestion.blankWordIndex}
+                  />
                 )}
-              <div className={`arabic-text ${arabicSizeClass} leading-[2.3]`}>
-                <TajweedArabicText
-                  text={currentQuestion.promptArabic}
-                  tajweed={tajweedEnabled}
-                  ayahNumber={
-                    currentQuestion.mode !== 'tebak_tahsin' &&
-                    currentQuestion.mode !== 'tebak_surat'
-                      ? currentQuestion.ayahNumber
-                      : undefined
-                  }
-                />
               </div>
             </div>
           )}
@@ -755,60 +778,108 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
           {currentQuestion.mode !== 'susun' &&
             currentQuestion.mode !== 'susun_ayat' &&
             currentQuestion.options && (
-            <div
-              className={`mt-5 ${
-                currentQuestion.mode === 'lengkapi_kata'
-                  ? 'grid grid-cols-2 gap-2.5 sm:grid-cols-3'
-                  : 'space-y-2.5'
-              }`}
-            >
-              {currentQuestion.options.map((opt) => {
-                const isSelected = selectedOption === opt.label;
-                const isCorrectOpt = opt.label === currentQuestion.correctAnswer;
+            <div className="mt-5">
+              {/* Clear Visual Separator between SOAL and PILIHAN JAWABAN */}
+              <div className="mb-3 flex items-center gap-2">
+                <div className="h-0.5 flex-1 bg-[#DAE6FC]" />
+                <span className="rounded-full border border-[#F6DFB0] bg-[#FEF4C7] px-3 py-1 text-[11px] font-extrabold text-[#92400E]">
+                  {currentQuestion.mode === 'sambung'
+                    ? '👇 PILIHAN JAWABAN — PILIH AYAT LANJUTANNYA'
+                    : '👇 PILIHAN JAWABAN'}
+                </span>
+                <div className="h-0.5 flex-1 bg-[#DAE6FC]" />
+              </div>
 
-                let styleClass = opt.isArabic
-                  ? 'border-[#E8DFC8] bg-[#FBF8F1] hover:border-[#8C583A] hover:bg-[#F5EFE1]'
-                  : 'border-[#DAE6FC] bg-white hover:border-[#2563EB] hover:bg-[#F0F6FF]';
-                if (answeredCurrent) {
-                  if (isCorrectOpt) {
-                    styleClass =
-                      'border-[#22C55E] bg-[#DCFCE7] text-[#137336] ring-2 ring-[#22C55E]';
-                  } else if (isSelected && !isCorrectOpt) {
-                    styleClass =
-                      'border-[#DC2626] bg-[#FEF2F2] text-[#DC2626]';
-                  } else {
-                    styleClass = 'border-[#E8DFC8] bg-[#FBF8F1] opacity-55';
-                  }
+              <div
+                className={
+                  currentQuestion.mode === 'lengkapi_kata'
+                    ? 'grid grid-cols-2 gap-2.5 sm:grid-cols-3'
+                    : 'space-y-2.5'
                 }
+              >
+                {currentQuestion.options.map((opt, optIdx) => {
+                  const isSelected = selectedOption === opt.label;
+                  const isCorrectOpt = opt.label === currentQuestion.correctAnswer;
+                  const optionLetter = String.fromCharCode(65 + optIdx);
 
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    data-testid="game-option-btn"
-                    disabled={answeredCurrent}
-                    onClick={() => handleSelectOption(opt.label)}
-                    dir={opt.isArabic ? 'rtl' : 'ltr'}
-                    lang={opt.isArabic ? 'ar' : 'id'}
-                    className={`w-full rounded-2xl border-2 px-4 py-3.5 transition-colors ${styleClass} ${
-                      opt.isArabic
-                        ? currentQuestion.mode === 'lengkapi_kata'
-                          ? `arabic-text ${arabicSizeClass} text-center`
-                          : `arabic-text ${arabicSizeClass} text-right`
-                        : 'text-left text-sm font-bold leading-snug'
-                    }`}
-                  >
-                    {opt.isArabic ? (
-                      <TajweedArabicText
-                        text={opt.label}
-                        tajweed={tajweedEnabled}
-                      />
-                    ) : (
-                      opt.label
-                    )}
-                  </button>
-                );
-              })}
+                  let styleClass =
+                    'border-[#CBD5E1] bg-white hover:border-[#FFA200] hover:bg-[#FFFBF2]';
+                  let badgeClass =
+                    'bg-[#F1F5F9] text-[#334155] border border-[#CBD5E1]';
+                  if (answeredCurrent) {
+                    if (isCorrectOpt) {
+                      styleClass =
+                        'border-[#22C55E] bg-[#DCFCE7] text-[#137336] ring-2 ring-[#22C55E]';
+                      badgeClass = 'bg-[#22C55E] text-white border-[#22C55E]';
+                    } else if (isSelected && !isCorrectOpt) {
+                      styleClass =
+                        'border-[#DC2626] bg-[#FEF2F2] text-[#DC2626]';
+                      badgeClass = 'bg-[#DC2626] text-white border-[#DC2626]';
+                    } else {
+                      styleClass = 'border-[#E2E8F0] bg-white opacity-55';
+                    }
+                  } else if (currentQuestion.mode === 'sambung') {
+                    badgeClass =
+                      'bg-[#FEF4C7] text-[#B45309] border border-[#F6DFB0]';
+                  }
+
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      data-testid="game-option-btn"
+                      disabled={answeredCurrent}
+                      onClick={() => handleSelectOption(opt.label)}
+                      className={`flex w-full items-center gap-3 rounded-2xl border-2 px-4 py-3.5 transition-all ${styleClass} ${
+                        currentQuestion.mode === 'lengkapi_kata'
+                          ? 'flex-col justify-center gap-1.5 text-center'
+                          : 'justify-between'
+                      }`}
+                    >
+                      <span
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-extrabold ${badgeClass}`}
+                      >
+                        {optionLetter}
+                      </span>
+
+                      <span
+                        dir={opt.isArabic ? 'rtl' : 'ltr'}
+                        lang={opt.isArabic ? 'ar' : 'id'}
+                        className={
+                          opt.isArabic
+                            ? currentQuestion.mode === 'lengkapi_kata'
+                              ? `arabic-text ${arabicSizeClass} w-full text-center text-[#141413]`
+                              : `arabic-text ${arabicSizeClass} flex-1 text-right leading-[2.15] text-[#141413]`
+                            : 'flex-1 text-left text-sm font-bold leading-snug'
+                        }
+                      >
+                        {opt.isArabic ? (
+                          opt.surahNumber && opt.ayahNumber ? (
+                            <QcfAyahText
+                              surahNumber={opt.surahNumber}
+                              ayahNumber={opt.ayahNumber}
+                              fallbackText={opt.label}
+                              tajweed={tajweedEnabled}
+                              wordRange={opt.wordRange}
+                              hideEndMarker={
+                                currentQuestion.mode === 'sambung' &&
+                                !answeredCurrent
+                              }
+                            />
+                          ) : (
+                            <TajweedArabicText
+                              text={opt.label}
+                              tajweed={tajweedEnabled}
+                            />
+                          )
+                        ) : (
+                          opt.label
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
 
@@ -821,7 +892,7 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
                 dir="rtl"
                 lang="ar"
                 data-testid="game-prompt-arabic"
-                className="min-h-[88px] rounded-3xl border-2 border-dashed border-[#A96F4B]/55 bg-[#FBF8F1] p-4"
+                className="min-h-[88px] rounded-3xl border-[3px] border-dashed border-[#2563EB]/60 bg-[#FBF8F1] p-4"
               >
                 {assembledIndices.length === 0 ? (
                   <p
@@ -840,36 +911,64 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
                         : 'flex flex-wrap gap-2'
                     }
                   >
-                    {assembledIndices.map((chunkIdx, pos) => (
-                      <button
-                        key={`placed_${pos}_${chunkIdx}`}
-                        type="button"
-                        disabled={answeredCurrent}
-                        onClick={() =>
-                          setAssembledIndices((prev) =>
-                            prev.filter((_, i) => i !== pos)
-                          )
-                        }
-                        className={`arabic-text ${arabicSizeClass} rounded-2xl border-2 border-[#8C583A] bg-white px-3.5 py-2 text-[#141413] shadow-xs ${
-                          currentQuestion.mode === 'susun_ayat'
-                            ? 'block w-full text-right'
-                            : ''
-                        }`}
-                      >
-                        {currentQuestion.mode === 'susun_ayat' && (
-                          <span
-                            dir="ltr"
-                            className="ml-2 inline-block rounded-full bg-[#FEF4C7] px-2 py-0.5 font-sans text-xs font-extrabold text-[#B45309]"
-                          >
-                            #{pos + 1}
-                          </span>
-                        )}
-                        <TajweedArabicText
-                          text={currentQuestion.chunks![chunkIdx]}
-                          tajweed={tajweedEnabled}
-                        />
-                      </button>
-                    ))}
+                    {assembledIndices.map((chunkIdx, pos) => {
+                      const verseRef =
+                        currentQuestion.mode === 'susun_ayat'
+                          ? currentQuestion.chunkVerseRefs?.[chunkIdx]
+                          : undefined;
+                      const wordRange =
+                        currentQuestion.mode === 'susun'
+                          ? currentQuestion.chunkWordRanges?.[chunkIdx]
+                          : undefined;
+                      return (
+                        <button
+                          key={`placed_${pos}_${chunkIdx}`}
+                          type="button"
+                          disabled={answeredCurrent}
+                          onClick={() =>
+                            setAssembledIndices((prev) =>
+                              prev.filter((_, i) => i !== pos)
+                            )
+                          }
+                          className={`arabic-text ${arabicSizeClass} rounded-2xl border-2 border-[#2563EB] bg-white px-3.5 py-2 text-[#141413] shadow-xs ${
+                            currentQuestion.mode === 'susun_ayat'
+                              ? 'block w-full text-right'
+                              : ''
+                          }`}
+                        >
+                          {currentQuestion.mode === 'susun_ayat' && (
+                            <span
+                              dir="ltr"
+                              className="ml-2 inline-block rounded-full bg-[#DBEAFE] px-2 py-0.5 font-sans text-xs font-extrabold text-[#1842B4]"
+                            >
+                              #{pos + 1}
+                            </span>
+                          )}
+                          {verseRef ? (
+                            <QcfAyahText
+                              surahNumber={verseRef.surahNumber}
+                              ayahNumber={verseRef.ayahNumber}
+                              fallbackText={currentQuestion.chunks![chunkIdx]}
+                              tajweed={tajweedEnabled}
+                              hideEndMarker={!answeredCurrent}
+                            />
+                          ) : wordRange ? (
+                            <QcfAyahText
+                              surahNumber={currentQuestion.surahNumber}
+                              ayahNumber={currentQuestion.ayahNumber}
+                              fallbackText={currentQuestion.chunks![chunkIdx]}
+                              tajweed={tajweedEnabled}
+                              wordRange={wordRange}
+                            />
+                          ) : (
+                            <TajweedArabicText
+                              text={currentQuestion.chunks![chunkIdx]}
+                              tajweed={tajweedEnabled}
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -885,6 +984,14 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
               >
                 {currentQuestion.chunks.map((chunk, idx) => {
                   const used = assembledIndices.includes(idx);
+                  const verseRef =
+                    currentQuestion.mode === 'susun_ayat'
+                      ? currentQuestion.chunkVerseRefs?.[idx]
+                      : undefined;
+                  const wordRange =
+                    currentQuestion.mode === 'susun'
+                      ? currentQuestion.chunkWordRanges?.[idx]
+                      : undefined;
                   return (
                     <button
                       key={`pool_${idx}`}
@@ -900,11 +1007,27 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
                       } ${
                         used
                           ? 'border-transparent bg-[#E8DFC8]/45 text-transparent'
-                          : 'border-[#E8DFC8] bg-[#FBF8F1] text-[#141413] hover:border-[#8C583A]'
+                          : 'border-[#CBD5E1] bg-white text-[#141413] hover:border-[#FFA200]'
                       }`}
                     >
                       {used ? (
                         chunk
+                      ) : verseRef ? (
+                        <QcfAyahText
+                          surahNumber={verseRef.surahNumber}
+                          ayahNumber={verseRef.ayahNumber}
+                          fallbackText={chunk}
+                          tajweed={tajweedEnabled}
+                          hideEndMarker={!answeredCurrent}
+                        />
+                      ) : wordRange ? (
+                        <QcfAyahText
+                          surahNumber={currentQuestion.surahNumber}
+                          ayahNumber={currentQuestion.ayahNumber}
+                          fallbackText={chunk}
+                          tajweed={tajweedEnabled}
+                          wordRange={wordRange}
+                        />
                       ) : (
                         <TajweedArabicText
                           text={chunk}
@@ -991,8 +1114,10 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
                   }
                 >
                   {currentQuestion.mode === 'lengkapi_kata' ? (
-                    <TajweedArabicText
-                      text={currentQuestion.explanation}
+                    <QcfAyahText
+                      surahNumber={currentQuestion.surahNumber}
+                      ayahNumber={currentQuestion.ayahNumber}
+                      fallbackText={currentQuestion.explanation}
                       tajweed={tajweedEnabled}
                     />
                   ) : (
@@ -1026,6 +1151,20 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
                     `QS. ${currentQuestion.surahName} ayat ${currentQuestion.ayahNumber}`
                   ) : currentQuestion.mode === 'tebak_arti' ? (
                     currentQuestion.correctAnswer
+                  ) : currentQuestion.mode === 'sambung' ? (
+                    <QcfAyahText
+                      surahNumber={currentQuestion.surahNumber}
+                      ayahNumber={currentQuestion.ayahNumber + 1}
+                      fallbackText={currentQuestion.correctAnswer}
+                      tajweed={tajweedEnabled}
+                    />
+                  ) : currentQuestion.mode === 'susun' ? (
+                    <QcfAyahText
+                      surahNumber={currentQuestion.surahNumber}
+                      ayahNumber={currentQuestion.ayahNumber}
+                      fallbackText={currentQuestion.correctAnswer}
+                      tajweed={tajweedEnabled}
+                    />
                   ) : (
                     <TajweedArabicText
                       text={currentQuestion.correctAnswer}
@@ -1243,22 +1382,26 @@ export const GamePage: React.FC<GamePageProps> = ({ preset, onClearPreset }) => 
                       lang="ar"
                       className={`arabic-text ${arabicSizeClass} mt-2 text-right text-[#141413]`}
                     >
-                      <TajweedArabicText
-                        text={
-                          item.question.mode === 'sambung'
-                            ? item.question.correctAnswer
-                            : item.question.explanation &&
-                                item.question.mode === 'lengkapi_kata'
-                              ? item.question.explanation
-                              : item.question.promptArabic
-                        }
-                        tajweed={tajweedEnabled}
-                        ayahNumber={
-                          item.question.mode !== 'tebak_tahsin'
-                            ? displayAyahNumber
-                            : undefined
-                        }
-                      />
+                      {item.question.mode === 'tebak_tahsin' ? (
+                        <TajweedArabicText
+                          text={item.question.promptArabic}
+                          tajweed={tajweedEnabled}
+                        />
+                      ) : (
+                        <QcfAyahText
+                          surahNumber={item.question.surahNumber}
+                          ayahNumber={displayAyahNumber}
+                          fallbackText={
+                            item.question.mode === 'sambung'
+                              ? item.question.correctAnswer
+                              : item.question.explanation &&
+                                  item.question.mode === 'lengkapi_kata'
+                                ? item.question.explanation
+                                : item.question.promptArabic
+                          }
+                          tajweed={tajweedEnabled}
+                        />
+                      )}
                     </p>
                     {item.question.mode === 'tebak_arti' && (
                       <p className="mt-1.5 text-xs font-bold text-[#1842B4]">

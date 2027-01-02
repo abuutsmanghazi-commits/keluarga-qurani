@@ -151,6 +151,9 @@ export interface GameOption {
   id: string;
   label: string;
   isArabic: boolean;
+  surahNumber?: number;
+  ayahNumber?: number;
+  wordRange?: { start: number; end: number };
 }
 
 export interface GameQuestion {
@@ -163,10 +166,13 @@ export interface GameQuestion {
   promptHint?: string;
   promptTranslation?: string;
   explanation?: string;
+  blankWordIndex?: number;
   options?: GameOption[];
   correctAnswer: string;
   chunks?: string[];
   correctChunks?: string[];
+  chunkVerseRefs?: Array<{ surahNumber: number; ayahNumber: number }>;
+  chunkWordRanges?: Array<{ start: number; end: number }>;
 }
 
 export interface GameLaunchPreset {

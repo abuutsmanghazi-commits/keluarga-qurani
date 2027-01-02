@@ -58,12 +58,22 @@ function buildSambungQuestions(
     promptIndex: number;
   }
 
+  interface AyahRefItem {
+    text: string;
+    surahNumber: number;
+    ayahNumber: number;
+  }
+
   const pairs: Pair[] = [];
-  const allAyahTexts: string[] = [];
+  const allAyahRefs: AyahRefItem[] = [];
 
   for (const surah of surahs) {
     for (let i = 0; i < surah.ayahs.length; i++) {
-      allAyahTexts.push(surah.ayahs[i].text);
+      allAyahRefs.push({
+        text: surah.ayahs[i].text,
+        surahNumber: surah.number,
+        ayahNumber: surah.ayahs[i].numberInSurah,
+      });
       if (i < surah.ayahs.length - 1) {
         pairs.push({ surah, promptIndex: i });
       }
@@ -71,44 +81,62 @@ function buildSambungQuestions(
   }
 
   const selectedPairs = shuffle(pairs, rng).slice(0, count);
-  const uniquePool = Array.from(new Set(allAyahTexts));
   const neededDistractors = Math.max(1, optionCount - 1);
 
   return selectedPairs.map((pair, idx) => {
     const promptAyah = pair.surah.ayahs[pair.promptIndex];
     const nextAyah = pair.surah.ayahs[pair.promptIndex + 1];
 
-    const sameSurahCandidates = pair.surah.ayahs
-      .map((a) => a.text)
-      .filter((t) => t !== nextAyah.text && t !== promptAyah.text);
+    const sameSurahCandidates: AyahRefItem[] = pair.surah.ayahs
+      .filter((a) => a.text !== nextAyah.text && a.text !== promptAyah.text)
+      .map((a) => ({
+        text: a.text,
+        surahNumber: pair.surah.number,
+        ayahNumber: a.numberInSurah,
+      }));
 
-    const otherCandidates = uniquePool.filter(
-      (t) =>
-        t !== nextAyah.text &&
-        t !== promptAyah.text &&
-        !sameSurahCandidates.includes(t)
+    const sameSurahTexts = new Set(sameSurahCandidates.map((c) => c.text));
+    const otherCandidates: AyahRefItem[] = allAyahRefs.filter(
+      (c) =>
+        c.text !== nextAyah.text &&
+        c.text !== promptAyah.text &&
+        !sameSurahTexts.has(c.text)
     );
 
-    const distractors: string[] = [];
+    const distractors: AyahRefItem[] = [];
+    const seenTexts = new Set<string>([nextAyah.text]);
     for (const candidate of [
-      ...shuffle(Array.from(new Set(sameSurahCandidates)), rng),
+      ...shuffle(sameSurahCandidates, rng),
       ...shuffle(otherCandidates, rng),
     ]) {
       if (distractors.length >= neededDistractors) break;
-      if (!distractors.includes(candidate)) {
+      if (!seenTexts.has(candidate.text)) {
+        seenTexts.add(candidate.text);
         distractors.push(candidate);
       }
     }
 
     if (distractors.length === 0 && promptAyah.text !== nextAyah.text) {
-      distractors.push(promptAyah.text);
+      distractors.push({
+        text: promptAyah.text,
+        surahNumber: pair.surah.number,
+        ayahNumber: promptAyah.numberInSurah,
+      });
     }
 
-    const optionLabels = shuffle([nextAyah.text, ...distractors], rng);
-    const options: GameOption[] = optionLabels.map((label, optIdx) => ({
+    const correctItem: AyahRefItem = {
+      text: nextAyah.text,
+      surahNumber: pair.surah.number,
+      ayahNumber: nextAyah.numberInSurah,
+    };
+
+    const optionItems = shuffle([correctItem, ...distractors], rng);
+    const options: GameOption[] = optionItems.map((item, optIdx) => ({
       id: `opt_${idx}_${optIdx}`,
-      label,
+      label: item.text,
       isArabic: true,
+      surahNumber: item.surahNumber,
+      ayahNumber: item.ayahNumber,
     }));
 
     const surahName = canonicalSurahName(pair.surah);
@@ -132,7 +160,14 @@ function buildLengkapiKataQuestions(
   blankOptionCount: number,
   rng: () => number
 ): GameQuestion[] {
-  const wordPool: string[] = [];
+  interface WordRef {
+    word: string;
+    surahNumber: number;
+    ayahNumber: number;
+    wordIndex: number;
+  }
+
+  const wordPool: WordRef[] = [];
   const candidates: Array<{
     surah: SurahData;
     ayahNumber: number;
@@ -142,16 +177,31 @@ function buildLengkapiKataQuestions(
   for (const surah of surahs) {
     for (const ayah of surah.ayahs) {
       const words = ayah.text.trim().split(/\s+/).filter(Boolean);
-      for (const w of words) {
-        if (w.length >= 2) wordPool.push(w);
-      }
+      words.forEach((w, wIdx) => {
+        if (w.length >= 2) {
+          wordPool.push({
+            word: w,
+            surahNumber: surah.number,
+            ayahNumber: ayah.numberInSurah,
+            wordIndex: wIdx,
+          });
+        }
+      });
       if (words.length >= 3) {
         candidates.push({ surah, ayahNumber: ayah.numberInSurah, words });
       }
     }
   }
 
-  const uniqueWordPool = Array.from(new Set(wordPool));
+  const uniqueWordPool: WordRef[] = [];
+  const seenPoolWords = new Set<string>();
+  for (const item of wordPool) {
+    if (!seenPoolWords.has(item.word)) {
+      seenPoolWords.add(item.word);
+      uniqueWordPool.push(item);
+    }
+  }
+
   const selected = shuffle(candidates, rng).slice(0, count);
   const neededDistractors = Math.max(3, blankOptionCount - 1);
 
@@ -163,15 +213,25 @@ function buildLengkapiKataQuestions(
       .join(' ');
 
     const distractors = shuffle(
-      uniqueWordPool.filter((w) => w !== missingWord),
+      uniqueWordPool.filter((w) => w.word !== missingWord),
       rng
     ).slice(0, neededDistractors);
 
-    const optionLabels = shuffle([missingWord, ...distractors], rng);
-    const options: GameOption[] = optionLabels.map((label, optIdx) => ({
+    const correctRef: WordRef = {
+      word: missingWord,
+      surahNumber: item.surah.number,
+      ayahNumber: item.ayahNumber,
+      wordIndex: blankIndex,
+    };
+
+    const optionItems = shuffle([correctRef, ...distractors], rng);
+    const options: GameOption[] = optionItems.map((wRef, optIdx) => ({
       id: `opt_kata_${idx}_${optIdx}`,
-      label,
+      label: wRef.word,
       isArabic: true,
+      surahNumber: wRef.surahNumber,
+      ayahNumber: wRef.ayahNumber,
+      wordRange: { start: wRef.wordIndex, end: wRef.wordIndex + 1 },
     }));
 
     const surahName = canonicalSurahName(item.surah);
@@ -181,6 +241,7 @@ function buildLengkapiKataQuestions(
       surahNumber: item.surah.number,
       surahName,
       ayahNumber: item.ayahNumber,
+      blankWordIndex: blankIndex,
       promptArabic: maskedAyah,
       promptHint: `Lengkapi kata yang hilang pada QS. ${surahName}: ${item.ayahNumber}`,
       options,
@@ -219,12 +280,24 @@ function buildSusunQuestions(
   const selected = shuffle(candidates, rng).slice(0, count);
 
   return selected.map((item, idx) => {
-    let scrambled = shuffle(item.chunks, rng);
+    // Compute exact word [start, end) ranges for each chunk so QCF v4 glyphs match each tile!
+    const chunkEntries: Array<{ text: string; range: { start: number; end: number } }> = [];
+    let wordCursor = 0;
+    for (const c of item.chunks) {
+      const len = c.trim().split(/\s+/).filter(Boolean).length;
+      chunkEntries.push({
+        text: c,
+        range: { start: wordCursor, end: wordCursor + len },
+      });
+      wordCursor += len;
+    }
+
+    let scrambledEntries = shuffle(chunkEntries, rng);
     if (
-      item.chunks.length > 1 &&
-      scrambled.every((c, i) => c === item.chunks[i])
+      chunkEntries.length > 1 &&
+      scrambledEntries.every((c, i) => c.text === chunkEntries[i].text)
     ) {
-      scrambled = [...item.chunks.slice(1), item.chunks[0]];
+      scrambledEntries = [...scrambledEntries.slice(1), scrambledEntries[0]];
     }
 
     const surahName = canonicalSurahName(item.surah);
@@ -237,8 +310,9 @@ function buildSusunQuestions(
       promptArabic: item.text,
       promptHint: `Susun potongan QS. ${surahName} ayat ${item.ayahNumber}`,
       correctAnswer: item.chunks.join(' '),
-      chunks: scrambled,
+      chunks: scrambledEntries.map((e) => e.text),
       correctChunks: item.chunks,
+      chunkWordRanges: scrambledEntries.map((e) => e.range),
     };
   });
 }
@@ -418,7 +492,7 @@ function buildSusunUrutanAyatQuestions(
     surah: SurahData;
     startAyahNumber: number;
     endAyahNumber: number;
-    verses: string[];
+    verses: Array<{ text: string; ayahNumber: number }>;
   }> = [];
 
   for (const surah of surahs) {
@@ -430,7 +504,10 @@ function buildSusunUrutanAyatQuestions(
         surah,
         startAyahNumber: slice[0].numberInSurah,
         endAyahNumber: slice[slice.length - 1].numberInSurah,
-        verses: slice.map((a) => a.text),
+        verses: slice.map((a) => ({
+          text: a.text,
+          ayahNumber: a.numberInSurah,
+        })),
       });
     }
   }
@@ -441,9 +518,9 @@ function buildSusunUrutanAyatQuestions(
     let scrambled = shuffle(item.verses, rng);
     if (
       item.verses.length > 1 &&
-      scrambled.every((v, i) => v === item.verses[i])
+      scrambled.every((v, i) => v.text === item.verses[i].text)
     ) {
-      scrambled = [...item.verses.slice(1), item.verses[0]];
+      scrambled = [...scrambled.slice(1), scrambled[0]];
     }
 
     const surahName = canonicalSurahName(item.surah);
@@ -453,11 +530,15 @@ function buildSusunUrutanAyatQuestions(
       surahNumber: item.surah.number,
       surahName,
       ayahNumber: item.startAyahNumber,
-      promptArabic: item.verses[0],
+      promptArabic: item.verses[0].text,
       promptHint: `Susun urutan QS. ${surahName} ayat ${item.startAyahNumber}–${item.endAyahNumber} dari awal sampai akhir`,
-      correctAnswer: item.verses.join(' ۝ '),
-      chunks: scrambled,
-      correctChunks: item.verses,
+      correctAnswer: item.verses.map((v) => v.text).join(' ۝ '),
+      chunks: scrambled.map((v) => v.text),
+      correctChunks: item.verses.map((v) => v.text),
+      chunkVerseRefs: scrambled.map((v) => ({
+        surahNumber: item.surah.number,
+        ayahNumber: v.ayahNumber,
+      })),
     };
   });
 }
