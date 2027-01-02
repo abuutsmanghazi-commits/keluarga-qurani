@@ -143,7 +143,7 @@ export const Layout: React.FC<LayoutProps> = ({
                   Keluarga Qur'ani
                 </div>
                 <div className="hidden text-[10px] font-semibold text-[#475569] sm:block">
-                  Khatam, Mushaf & Murajaah Keluarga
+                  Mewujudkan Keluarga Cinta, Dekat, dan Hidup Bersama Qur'an
                 </div>
               </div>
             </button>
